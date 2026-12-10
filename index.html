@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>链上跟单终端 · CopyTrade</title>
+<meta name="claude:search" content="链上跟单产品 MVP 原型：发现页追踪 Hyperliquid 永续与链上 MEME 的高胜率钱包、内幕新钱包，展示胜率、回报、近期趋势、跟单人数与盈利占比；Binance 风格一键跟单配置，输入金额即见预期回报；跟单管理页看每笔收益与交易员近期表现；含登录、存取资金、账户设置。A dark terminal-style on-chain copy trading web app prototype.">
+<style>
+:root{
+  --bg:#060907; --green:#1be07a; --green-soft:rgba(27,224,122,.08);
+  --cyan:#5bd9c9; --red:#e25e5e; --red-soft:rgba(226,94,94,.1); --amber:#e0b34e;
+  --text:#f1f7f2; --dim:#a6bcb0; --faint:#859789;
+  --card:rgba(255,255,255,.045); --card-border:rgba(255,255,255,.13);
+  --elev:rgba(255,255,255,.085); --row-hover:rgba(27,224,122,.06);
+  --mono:ui-monospace,"SF Mono","IBM Plex Mono","Roboto Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased;
+  background-image:
+    radial-gradient(900px 480px at 78% -12%,rgba(27,224,122,.07),transparent 70%),
+    radial-gradient(700px 420px at -10% 100%,rgba(27,224,122,.04),transparent 70%);
+  background-attachment:fixed; font-size:14px; line-height:1.45;
+}
+.mono{font-family:var(--mono)}
+.green{color:var(--green)} .red{color:var(--red)} .cyan{color:var(--cyan)}
+.dim{color:var(--dim)} .faint{color:var(--faint)} .amber{color:var(--amber)}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,select{font-family:inherit}
+
+/* ---- layout ---- */
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header.topbar{
+  position:sticky;top:0;z-index:40;backdrop-filter:blur(14px);
+  background:rgba(6,9,7,.82);border-bottom:.5px solid var(--card-border);
+}
+.topbar-inner{display:flex;align-items:center;gap:26px;height:58px}
+.logo{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.3px;font-size:15px}
+.logo .mark{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;
+  background:linear-gradient(135deg,#1be07a,#5bd9c9);color:#04120a;font-weight:800;font-size:15px}
+nav.main-nav{display:flex;gap:4px}
+nav.main-nav button{padding:8px 13px;border-radius:8px;color:var(--dim);font-weight:600;font-size:13.5px}
+nav.main-nav button.active{color:var(--text);background:var(--elev)}
+nav.main-nav button:hover{color:var(--text)}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.balance-pill{display:flex;align-items:center;gap:8px;background:var(--elev);border:.5px solid var(--card-border);
+  padding:6px 12px;border-radius:9px;font-size:12.5px}
+.balance-pill b{font-family:var(--mono);font-weight:600}
+.avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#1be07a33,#5bd9c933);
+  border:.5px solid var(--card-border);display:grid;place-items:center;font-size:13px;font-weight:700}
+
+/* ---- cards ---- */
+.card{background:var(--card);border:.5px solid var(--card-border);border-radius:12px}
+.card:hover{border-color:rgba(27,224,122,.3)}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;
+  padding:3px 8px;border-radius:999px;border:.5px solid var(--card-border);background:var(--elev)}
+.badge.green{color:var(--green);background:var(--green-soft);border-color:rgba(27,224,122,.3)}
+.badge.red{color:var(--red);background:var(--red-soft);border-color:rgba(226,94,94,.3)}
+.badge.cyan{color:var(--cyan);background:rgba(91,217,201,.1);border-color:rgba(91,217,201,.3)}
+.badge.amber{color:var(--amber);background:rgba(224,179,78,.1);border-color:rgba(224,179,78,.3)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:700;
+  padding:10px 16px;border-radius:9px;font-size:13.5px;transition:.12s;white-space:nowrap}
+.btn-primary{background:linear-gradient(135deg,#1be07a,#19c9a9);color:#04120a}
+.btn-primary:hover{filter:brightness(1.08)}
+.btn-ghost{background:var(--elev);border:.5px solid var(--card-border);color:var(--text)}
+.btn-ghost:hover{border-color:var(--faint)}
+.btn-danger{background:var(--red-soft);border:.5px solid rgba(226,94,94,.35);color:var(--red)}
+.btn-sm{padding:7px 12px;font-size:12.5px;border-radius:8px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+.pageheader{padding:26px 0 18px}
+.pageheader h1{font-size:24px;font-weight:800;letter-spacing:-.3px}
+.pageheader p{color:var(--dim);margin-top:4px;font-size:13.5px}
+
+/* ---- segmented tabs ---- */
+.seg{display:inline-flex;background:var(--elev);border:.5px solid var(--card-border);border-radius:11px;padding:4px;gap:3px}
+.seg button{padding:8px 16px;border-radius:8px;font-weight:600;color:var(--dim);font-size:13px;display:flex;align-items:center;gap:7px}
+.seg button.active{background:linear-gradient(135deg,rgba(27,224,122,.18),rgba(91,217,201,.12));color:var(--text);box-shadow:inset 0 0 0 .5px rgba(27,224,122,.35)}
+.seg .cnt{font-size:11px;color:var(--faint);font-family:var(--mono)}
+
+.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 4px}
+.chipset{display:flex;gap:4px;background:var(--elev);border:.5px solid var(--card-border);border-radius:9px;padding:3px}
+.chipset button{padding:6px 11px;border-radius:7px;font-size:12px;font-weight:600;color:var(--dim)}
+.chipset button.active{background:var(--card);color:var(--text)}
+select.sel{background:var(--elev);border:.5px solid var(--card-border);color:var(--text);padding:8px 11px;border-radius:9px;font-size:12.5px;font-weight:600}
+.search{display:flex;align-items:center;gap:7px;background:var(--elev);border:.5px solid var(--card-border);border-radius:9px;padding:0 11px}
+.search input{background:none;border:none;outline:none;color:var(--text);padding:9px 0;width:150px;font-size:12.5px}
+
+/* ---- trader grid ---- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;margin-top:16px}
+.trader{padding:16px;display:flex;flex-direction:column;gap:13px;transition:.14s;position:relative;overflow:hidden}
+.trader .rank{position:absolute;top:10px;right:13px;font-family:var(--mono);font-size:26px;font-weight:800;color:rgba(27,224,122,.14)}
+.trader-head{display:flex;align-items:center;gap:11px}
+.t-avatar{width:42px;height:42px;border-radius:11px;flex-shrink:0;display:grid;place-items:center;font-size:17px;
+  background:linear-gradient(135deg,rgba(27,224,122,.25),rgba(91,217,201,.18));border:.5px solid var(--card-border)}
+.t-name{font-weight:700;font-size:15px;display:flex;align-items:center;gap:7px}
+.t-sub{color:var(--faint);font-size:11.5px;font-family:var(--mono);margin-top:1px}
+.statrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--elev);border-radius:9px;padding:9px 10px}
+.stat .k{font-size:10.5px;color:var(--faint);font-weight:600;letter-spacing:.2px}
+.stat .v{font-family:var(--mono);font-size:16px;font-weight:700;margin-top:3px}
+.spark{height:40px;width:100%}
+.follow-stats{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--dim);
+  border-top:.5px solid var(--card-border);padding-top:11px}
+.follow-stats .fs{display:flex;flex-direction:column;gap:2px}
+.follow-stats .fs b{font-family:var(--mono);color:var(--text);font-size:13px}
+.trader-cta{display:flex;gap:8px;align-items:center}
+.trader-cta .btn{flex:1}
+
+.tokenchips{display:flex;flex-wrap:wrap;gap:6px}
+.tchip{display:inline-flex;align-items:center;gap:6px;background:var(--elev);border:.5px solid var(--card-border);
+  border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:600}
+.tchip .mult{font-family:var(--mono);font-weight:700}
+
+/* hero */
+.hero{padding:20px 22px;margin-top:16px;border:.5px solid rgba(255,255,255,.1);border-radius:14px;
+  background:#0a0f0b;position:relative;overflow:hidden;
+  background-image:radial-gradient(520px 260px at 82% 20%,rgba(27,224,122,.16),transparent 70%),
+    radial-gradient(420px 240px at 8% 110%,rgba(91,217,201,.08),transparent 70%)}
+.hero-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:24px;align-items:center}
+@media(max-width:720px){.hero-grid{grid-template-columns:1fr}}
+
+/* ---- portfolio ---- */
+.sumrow{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:4px}
+@media(max-width:860px){.sumrow{grid-template-columns:repeat(2,1fr)}}
+.sumcard{padding:15px 16px}
+.sumcard .k{font-size:11.5px;color:var(--faint);font-weight:600}
+.sumcard .v{font-family:var(--mono);font-size:21px;font-weight:800;margin-top:6px}
+.sumcard .sub{font-size:11.5px;margin-top:3px;font-family:var(--mono)}
+
+.pos{padding:15px 16px;display:grid;grid-template-columns:1.4fr .8fr .8fr 1.3fr auto;gap:16px;align-items:center}
+@media(max-width:860px){.pos{grid-template-columns:1fr 1fr;gap:12px}}
+.pos-trader{display:flex;align-items:center;gap:11px}
+.pos-perf{display:flex;flex-direction:column;gap:3px}
+.perfnote{font-size:11px;padding:4px 8px;border-radius:7px;font-weight:600;line-height:1.3}
+.perfnote.up{background:var(--green-soft);color:var(--green)}
+.perfnote.down{background:var(--red-soft);color:var(--red)}
+
+/* ---- account ---- */
+.acct-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;margin-top:4px}
+@media(max-width:820px){.acct-grid{grid-template-columns:1fr}}
+.bigbal{padding:22px;background:#0a0f0b;border:.5px solid rgba(255,255,255,.1);border-radius:14px;
+  background-image:radial-gradient(420px 220px at 85% 10%,rgba(27,224,122,.14),transparent 70%)}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:12px;color:var(--dim);font-weight:600;margin-bottom:6px}
+.field input,.field select{width:100%;background:var(--elev);border:.5px solid var(--card-border);color:var(--text);
+  padding:11px 12px;border-radius:9px;font-size:14px;outline:none}
+.field input:focus{border-color:var(--green)}
+.txrow{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:.5px solid var(--card-border);font-size:13px}
+.txrow:last-child{border-bottom:none}
+
+/* ---- modal ---- */
+.modal-backdrop{position:fixed;inset:0;background:rgba(2,5,3,.72);backdrop-filter:blur(4px);z-index:60;
+  display:flex;align-items:center;justify-content:center;padding:20px;opacity:0;pointer-events:none;transition:.18s}
+.modal-backdrop.open{opacity:1;pointer-events:auto}
+.modal{background:#0b100d;border:.5px solid var(--card-border);border-radius:16px;width:100%;max-width:460px;
+  max-height:92vh;overflow-y:auto;transform:translateY(14px);transition:.2s}
+.modal-backdrop.open .modal{transform:none}
+.modal-head{padding:18px 20px;border-bottom:.5px solid var(--card-border);display:flex;align-items:center;justify-content:between;gap:12px}
+.modal-body{padding:20px}
+.modal-foot{padding:16px 20px;border-top:.5px solid var(--card-border)}
+.close-x{margin-left:auto;color:var(--faint);font-size:20px;line-height:1;padding:2px 6px;border-radius:6px}
+.close-x:hover{color:var(--text);background:var(--elev)}
+
+.amount-input{display:flex;align-items:center;gap:10px;background:var(--elev);border:.5px solid var(--card-border);
+  border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.amount-input:focus-within{border-color:var(--green)}
+.amount-input input{background:none;border:none;outline:none;color:var(--text);font-family:var(--mono);
+  font-size:28px;font-weight:700;width:100%}
+.amount-input .cur{font-family:var(--mono);font-size:18px;color:var(--faint)}
+.quickchips{display:flex;gap:7px;margin-bottom:16px}
+.quickchips button{flex:1;padding:7px;border-radius:8px;background:var(--elev);border:.5px solid var(--card-border);
+  color:var(--dim);font-size:12px;font-weight:600}
+.quickchips button:hover{color:var(--text);border-color:var(--green)}
+
+.proj{background:linear-gradient(135deg,rgba(27,224,122,.08),rgba(91,217,201,.04));
+  border:.5px solid rgba(27,224,122,.25);border-radius:12px;padding:16px;margin-bottom:16px}
+.proj-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
+.proj-row:last-child{margin-bottom:0}
+.proj-row .k{font-size:12px;color:var(--dim);font-weight:600}
+.proj-row .v{font-family:var(--mono);font-weight:700}
+.proj-big{font-size:26px}
+
+.adv-toggle{display:flex;align-items:center;justify-content:space-between;cursor:pointer;
+  padding:11px 0;border-top:.5px solid var(--card-border);font-size:13px;font-weight:600;color:var(--dim)}
+.adv-body{display:none;padding-bottom:8px}
+.adv-body.open{display:block}
+.slider-field{margin-bottom:16px}
+.slider-field .lab{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px}
+.slider-field .lab b{font-family:var(--mono);color:var(--text)}
+input[type=range]{width:100%;accent-color:var(--green)}
+
+.risk-note{font-size:11.5px;color:var(--faint);line-height:1.5;margin-top:12px;display:flex;gap:8px}
+
+/* toast */
+#toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(20px);z-index:90;
+  background:#0b100d;border:.5px solid rgba(27,224,122,.4);border-radius:11px;padding:13px 20px;
+  font-size:13.5px;font-weight:600;opacity:0;pointer-events:none;transition:.22s;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* login */
+.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login-card{width:100%;max-width:400px;padding:34px 30px;text-align:center}
+.login-card .mark-lg{width:54px;height:54px;border-radius:14px;margin:0 auto 18px;display:grid;place-items:center;
+  background:linear-gradient(135deg,#1be07a,#5bd9c9);color:#04120a;font-weight:800;font-size:28px}
+.login-opt{display:flex;align-items:center;gap:12px;width:100%;padding:13px 15px;border-radius:11px;
+  background:var(--elev);border:.5px solid var(--card-border);margin-bottom:11px;font-weight:600;font-size:14px;text-align:left}
+.login-opt:hover{border-color:var(--green)}
+.login-opt .ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--card);font-size:16px}
+.divider{display:flex;align-items:center;gap:12px;color:var(--faint);font-size:12px;margin:16px 0}
+.divider::before,.divider::after{content:"";flex:1;height:.5px;background:var(--card-border)}
+
+.empty{text-align:center;padding:60px 20px;color:var(--faint)}
+.empty .big{font-size:40px;margin-bottom:12px}
+.hidden{display:none!important}
+/* notifications */
+.bell{position:relative;width:34px;height:34px;border-radius:9px;background:var(--elev);border:.5px solid var(--card-border);font-size:15px;display:grid;place-items:center}
+.bell:hover{border-color:var(--faint)}
+.bell .nbadge{position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--red);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;border:1.5px solid var(--bg)}
+.notif-panel{position:absolute;top:52px;right:0;width:380px;max-width:92vw;background:#0b100d;border:.5px solid var(--card-border);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.5);z-index:70;overflow:hidden;display:none}
+.notif-panel.open{display:block}
+.notif-head{padding:13px 16px;border-bottom:.5px solid var(--card-border);display:flex;align-items:center;justify-content:space-between}
+.notif-list{max-height:min(460px,70vh);overflow-y:auto}
+.notif-item{padding:12px 16px;border-bottom:.5px solid var(--card-border);display:flex;gap:11px;align-items:flex-start}
+.notif-item:hover{background:var(--row-hover)}
+.notif-item.unread{background:rgba(27,224,122,.04)}
+.notif-ic{width:30px;height:30px;border-radius:8px;flex-shrink:0;display:grid;place-items:center;font-size:14px;background:var(--elev)}
+.notif-txt{font-size:12.5px;line-height:1.5}
+.notif-when{color:var(--faint);font-size:11px;margin-top:3px}
+.ntype{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:.5px solid var(--card-border)}
+.ntype:last-child{border-bottom:none}
+.ntype .nt-t{font-size:13px;font-weight:600}
+.ntype .nt-d{font-size:11.5px;color:var(--faint);margin-top:2px}
+.sw{position:relative;width:40px;height:22px;border-radius:999px;background:var(--elev);border:.5px solid var(--card-border);cursor:pointer;flex-shrink:0;transition:.15s}
+.sw.on{background:var(--green);border-color:var(--green)}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:#fff;transition:.15s}
+.sw.on::after{left:20px}
+.dest{display:flex;align-items:center;gap:9px;padding:10px 12px;border:.5px solid var(--card-border);border-radius:10px;margin-bottom:8px;cursor:pointer}
+.dest.on{border-color:var(--green);background:var(--green-soft)}
+.dest .di{font-size:16px}
+.dest .dcheck{margin-left:auto;color:var(--green);font-weight:700;opacity:0}
+.dest.on .dcheck{opacity:1}
+.detail-link{color:var(--cyan);font-size:12px;font-weight:600}
+.detail-link:hover{text-decoration:underline}
+.dtabs{display:flex;gap:4px;background:var(--elev);border:.5px solid var(--card-border);border-radius:10px;padding:4px;margin:16px 0}
+.dtabs button{flex:1;padding:8px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--dim)}
+.dtabs button.active{background:var(--card);color:var(--text);box-shadow:inset 0 0 0 .5px rgba(27,224,122,.3)}
+.trade-row{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:.5px solid var(--card-border);font-size:12.5px}
+.trade-row:last-child{border-bottom:none}
+.dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.fol-row{display:grid;grid-template-columns:1fr auto auto auto;gap:12px;align-items:center;padding:10px 0;border-bottom:.5px solid var(--card-border);font-size:12.5px}
+.fol-row:last-child{border-bottom:none}
+.fol-row .mono{font-size:12.5px}
+.th{font-size:10.5px;color:var(--faint);font-weight:600;letter-spacing:.2px}
+/* detail data tables */
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 2px}
+.subtabs button{padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;color:var(--dim);background:var(--elev);border:.5px solid var(--card-border)}
+.subtabs button.active{color:var(--text);border-color:var(--green);background:var(--green-soft)}
+.subtabs button .c{font-family:var(--mono);color:var(--faint);font-size:11px;margin-left:3px}
+.dt-wrap{overflow-x:auto;border:.5px solid var(--card-border);border-radius:11px;margin-top:12px}
+.dt{width:100%;border-collapse:collapse;font-size:12px;min-width:560px}
+.dt th{text-align:right;font-size:10.5px;color:var(--faint);font-weight:600;padding:9px 12px;border-bottom:.5px solid var(--card-border);white-space:nowrap;background:var(--elev)}
+.dt th:first-child,.dt td:first-child{text-align:left;position:sticky;left:0}
+.dt th:first-child{background:var(--elev)}
+.dt td{text-align:right;padding:9px 12px;border-bottom:.5px solid var(--card-border);white-space:nowrap;font-family:var(--mono)}
+.dt td:first-child{background:#0b100d}
+.dt tr:last-child td{border-bottom:none}
+.dt td.sym{font-family:inherit;font-weight:700}
+.dt tbody tr:hover td{background:var(--row-hover)}
+.dt tbody tr:hover td:first-child{background:var(--row-hover)}
+.minibar{display:inline-block;height:6px;border-radius:3px;vertical-align:middle}
+.pnl-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:4px}
+@media(max-width:620px){.pnl-summary{grid-template-columns:repeat(2,1fr)}.dt{min-width:520px}}
+.sec-label{font-size:11px;color:var(--faint);font-weight:700;letter-spacing:.4px;text-transform:uppercase;margin:22px 0 10px}
+.ov-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-top:6px}
+@media(max-width:760px){.ov-grid{grid-template-columns:1fr}}
+.kpi{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.kpi .stat .v{font-size:20px}
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div id="login" class="login-wrap">
+  <div class="login-card card">
+    <div class="mark-lg">C</div>
+    <h1 style="font-size:22px;font-weight:800">CopyTrade 链上跟单</h1>
+    <p class="dim" style="margin:8px 0 24px;font-size:13.5px">跟单链上最赚钱的钱包 · Hyperliquid 永续 & MEME 现货</p>
+    <button class="login-opt" onclick="doLogin('wallet')">
+      <span class="ic">🦊</span><span>连接钱包 <span class="faint" style="font-weight:500">Phantom / MetaMask</span></span>
+    </button>
+    <button class="login-opt" onclick="doLogin('email')">
+      <span class="ic">✉️</span><span>邮箱登录</span>
+    </button>
+    <div class="divider">演示模式</div>
+    <button class="btn btn-primary" style="width:100%" onclick="doLogin('demo')">以演示账户进入 →</button>
+    <p class="faint" style="font-size:11px;margin-top:16px">MVP 原型 · 数据为模拟演示 · 不涉及真实资金</p>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hidden">
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <div class="logo"><span class="mark">C</span>CopyTrade</div>
+    <nav class="main-nav">
+      <button data-view="discover" class="active" onclick="go('discover')">发现</button>
+      <button data-view="portfolio" onclick="go('portfolio')">我的跟单</button>
+      <button data-view="account" onclick="go('account')">账户</button>
+    </nav>
+    <div class="topbar-right">
+      <div class="balance-pill">余额 <b class="green" id="navBalance">$5,000</b></div>
+      <div style="position:relative">
+        <button class="bell" onclick="toggleNotif(event)">🔔<span class="nbadge" id="notifBadge">4</span></button>
+        <div class="notif-panel" id="notifPanel">
+          <div class="notif-head">
+            <b style="font-size:14px">通知</b>
+            <button class="detail-link" onclick="markAllRead()">全部已读</button>
+          </div>
+          <div class="notif-list" id="notifList"></div>
+          <div style="padding:11px 16px;border-top:.5px solid var(--card-border);text-align:center">
+            <button class="detail-link" onclick="closeNotif();go('account');document.getElementById('notifSettings').scrollIntoView({behavior:'smooth'})">通知设置 →</button>
+          </div>
+        </div>
+      </div>
+      <div class="avatar">我</div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ===== DISCOVER ===== -->
+  <section id="view-discover">
+    <div class="pageheader">
+      <h1>发现跟单机会</h1>
+      <p>追踪链上高胜率、高利润的交易员，一键跟单。重点关注<span class="green">近期表现持续上升</span>的钱包。</p>
+    </div>
+
+    <div class="seg" id="catTabs">
+      <button data-cat="perp" class="active" onclick="setCat('perp')">⚡ 永续合约 <span class="cnt" id="cnt-perp"></span></button>
+      <button data-cat="meme" onclick="setCat('meme')">🎯 MEME 现货 <span class="cnt" id="cnt-meme"></span></button>
+      <button data-cat="insider" onclick="setCat('insider')">🕵️ 内幕 · 新钱包 <span class="cnt" id="cnt-insider"></span></button>
+    </div>
+
+    <div id="hero"></div>
+
+    <div class="toolbar" id="normalTools">
+      <div class="chipset" id="winChips">
+        <button data-win="7d" class="active" onclick="setWin('7d')">近 7 天</button>
+        <button data-win="30d" onclick="setWin('30d')">近 30 天</button>
+        <button data-win="all" onclick="setWin('all')">全部</button>
+      </div>
+      <select class="sel" id="sortSel" onchange="renderTraders()">
+        <option value="recent">排序：近期回报 ↑</option>
+        <option value="roi">排序：总回报</option>
+        <option value="win">排序：胜率</option>
+        <option value="followers">排序：跟单人数</option>
+      </select>
+      <div class="chipset">
+        <button class="active" id="trendAll" onclick="setTrendFilter('all',this)">全部</button>
+        <button id="trendUp" onclick="setTrendFilter('up',this)">📈 近期上升</button>
+      </div>
+      <div class="search">🔍<input id="searchInput" placeholder="搜索钱包/交易员" oninput="renderTraders()"></div>
+    </div>
+    <div id="insiderHint" style="margin:14px 0 0;display:none">
+      <p class="faint" style="font-size:12.5px;margin-bottom:12px">
+        💡 新创建的钱包往往由掌握内幕的人操作——不想暴露主钱包身份。下面是近期创建、已开始活跃交易的新钱包（现货 MEME 与永续合约）。
+      </p>
+      <div class="chipset" id="insiderKindChips">
+        <button data-k="all" class="active" onclick="setInsiderKind('all')">全部</button>
+        <button data-k="meme" onclick="setInsiderKind('meme')">🎯 现货 MEME</button>
+        <button data-k="perp" onclick="setInsiderKind('perp')">⚡ 永续合约</button>
+      </div>
+    </div>
+
+    <div class="grid" id="traderGrid"></div>
+  </section>
+
+  <!-- ===== PORTFOLIO ===== -->
+  <section id="view-portfolio" class="hidden">
+    <div class="pageheader"><h1>我的跟单</h1><p>每一笔跟单的收益，以及所跟交易员的近期表现变化。</p></div>
+    <div class="sumrow" id="portSummary"></div>
+    <div class="card" style="padding:18px;margin-top:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <b style="font-size:14px">累计收益曲线</b><span class="badge green" id="equityDelta">+0%</span>
+      </div>
+      <div id="equityChart"></div>
+    </div>
+    <h2 style="font-size:15px;font-weight:700;margin:24px 0 12px">进行中的跟单</h2>
+    <div id="activePositions" style="display:flex;flex-direction:column;gap:11px"></div>
+    <h2 style="font-size:15px;font-weight:700;margin:26px 0 12px">已结束的跟单</h2>
+    <div id="closedPositions" style="display:flex;flex-direction:column;gap:11px"></div>
+  </section>
+
+  <!-- ===== TRADER DETAIL (page) ===== -->
+  <section id="view-detail" class="hidden">
+    <div style="padding-top:18px"><button class="btn btn-ghost btn-sm" onclick="backFromDetail()">← 返回</button></div>
+    <div id="detailContent"></div>
+  </section>
+
+  <!-- ===== ACCOUNT ===== -->
+  <section id="view-account" class="hidden">
+    <div class="pageheader"><h1>账户</h1><p>资金管理与个人设置。</p></div>
+    <div class="acct-grid">
+      <div class="bigbal">
+        <div class="dim" style="font-size:12.5px;font-weight:600">总资产</div>
+        <div class="mono" style="font-size:36px;font-weight:800;margin:6px 0 2px" id="acctTotal">$5,000.00</div>
+        <div style="display:flex;gap:22px;margin:16px 0 20px">
+          <div><div class="faint" style="font-size:11.5px">可用余额</div><div class="mono green" id="acctAvail" style="font-size:17px;font-weight:700;margin-top:3px">$5,000.00</div></div>
+          <div><div class="faint" style="font-size:11.5px">跟单占用</div><div class="mono cyan" id="acctLocked" style="font-size:17px;font-weight:700;margin-top:3px">$0.00</div></div>
+        </div>
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-primary" style="flex:1" onclick="openDeposit()">存入资金</button>
+          <button class="btn btn-ghost" style="flex:1" onclick="openWithdraw()">提取资金</button>
+        </div>
+      </div>
+      <div class="card" style="padding:20px">
+        <b style="font-size:14px">账户设置</b>
+        <div style="margin-top:16px">
+          <div class="field"><label>昵称</label><input id="setNick" value="演示账户"></div>
+          <div class="field"><label>默认风险等级</label>
+            <select id="setRisk"><option>保守（跟单比例自动降低）</option><option selected>均衡</option><option>激进（跟单比例最大化）</option></select>
+          </div>
+          <div class="field"><label>语言</label><select><option selected>简体中文</option><option>English</option></select></div>
+          <button class="btn btn-ghost btn-sm" onclick="toast('设置已保存')">保存设置</button>
+        </div>
+      </div>
+    </div>
+    <div class="card" id="notifSettings" style="padding:20px;margin-top:16px">
+      <b style="font-size:14px">通知设置</b>
+      <p class="faint" style="font-size:12px;margin-top:4px">选择要接收哪些推送，以及推送到哪里。</p>
+      <div style="margin-top:8px">
+        <div class="ntype"><div><div class="nt-t">🔥 优质交易员推荐</div><div class="nt-d">有交易员近期表现特别好、跟单回报持续上升时推送</div></div><div class="sw on" data-n="recommend" onclick="toggleSw(this)"></div></div>
+        <div class="ntype"><div><div class="nt-t">⚠️ 我的跟单表现下滑</div><div class="nt-d">所跟交易员近期回报下滑、胜率下降时提醒（建议止损）</div></div><div class="sw on" data-n="decline" onclick="toggleSw(this)"></div></div>
+        <div class="ntype"><div><div class="nt-t">🔔 跟单钱包仓位变动</div><div class="nt-d">所跟钱包开单、加仓、平仓时，以及你的跟单同步成交时推送</div></div><div class="sw on" data-n="position" onclick="toggleSw(this)"></div></div>
+        <div class="ntype"><div><div class="nt-t">💰 资金变动</div><div class="nt-d">存入、提取、跟单结算到账确认</div></div><div class="sw on" data-n="funds" onclick="toggleSw(this)"></div></div>
+        <div class="ntype"><div><div class="nt-t">🕵️ 内幕新钱包异动</div><div class="nt-d">大额新钱包首次建仓、巨鲸异动时推送</div></div><div class="sw" data-n="insider" onclick="toggleSw(this)"></div></div>
+      </div>
+      <div style="font-size:13px;font-weight:600;margin:18px 0 10px">推送渠道（可多选）</div>
+      <div class="dest on" data-d="inapp" onclick="toggleDest(this)"><span class="di">🔔</span><div><div style="font-size:13px;font-weight:600">站内通知</div><div class="faint" style="font-size:11px">顶部铃铛实时提醒</div></div><span class="dcheck">✓</span></div>
+      <div class="dest on" data-d="email" onclick="toggleDest(this)"><span class="di">✉️</span><div><div style="font-size:13px;font-weight:600">邮箱</div><div class="faint" style="font-size:11px">blastern119@gmail.com</div></div><span class="dcheck">✓</span></div>
+      <div class="dest" data-d="tg" onclick="toggleDest(this)"><span class="di">✈️</span><div><div style="font-size:13px;font-weight:600">Telegram</div><div class="faint" style="font-size:11px">绑定 @CopyTradeBot 接收即时推送</div></div><span class="dcheck">✓</span></div>
+      <div class="dest" data-d="app" onclick="toggleDest(this)"><span class="di">📱</span><div><div style="font-size:13px;font-weight:600">手机 App 推送</div><div class="faint" style="font-size:11px">需安装 App 并开启系统通知</div></div><span class="dcheck">✓</span></div>
+      <button class="btn btn-ghost btn-sm" style="margin-top:14px" onclick="toast('通知设置已保存')">保存通知设置</button>
+    </div>
+    <div class="card" style="padding:20px;margin-top:16px">
+      <b style="font-size:14px">资金记录</b>
+      <div id="txList" style="margin-top:10px"></div>
+    </div>
+  </section>
+</main>
+</div>
+
+<!-- ============ COPY CONFIG MODAL ============ -->
+<div class="modal-backdrop" id="copyModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div id="cmTrader"></div>
+      <button class="close-x" onclick="closeModal('copyModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:8px">
+        <span class="dim" style="font-weight:600">投入金额</span>
+        <span class="faint">可用余额 <b class="mono" id="cmAvail">$5,000</b></span>
+      </div>
+      <div class="amount-input">
+        <span class="cur">$</span><input id="cmAmount" type="number" value="500" oninput="updateProjection()" min="0">
+      </div>
+      <div class="quickchips">
+        <button onclick="setAmount(0.25)">25%</button>
+        <button onclick="setAmount(0.5)">50%</button>
+        <button onclick="setAmount(0.75)">75%</button>
+        <button onclick="setAmount(1)">全部</button>
+      </div>
+
+      <div class="proj">
+        <div class="proj-row">
+          <span class="k">预计 30 天收益</span>
+          <span class="v proj-big green" id="projProfit">+$0</span>
+        </div>
+        <div class="proj-row">
+          <span class="k">预期回报率 <span class="faint" style="font-weight:500">(基于该交易员近 30 天表现)</span></span>
+          <span class="v green" id="projRoi">+0%</span>
+        </div>
+        <div class="proj-row">
+          <span class="k">乐观 / 保守区间</span>
+          <span class="v dim" id="projRange">—</span>
+        </div>
+      </div>
+
+      <div class="adv-toggle" onclick="toggleAdv()">
+        <span>高级设置 <span class="faint" style="font-weight:500">（可选，已为你配置好默认值）</span></span>
+        <span id="advArrow">▾</span>
+      </div>
+      <div class="adv-body" id="advBody">
+        <div class="slider-field">
+          <div class="lab"><span class="dim">跟单比例（相对交易员仓位）</span><b id="ratioVal">100%</b></div>
+          <input type="range" id="ratioSlider" min="10" max="200" value="100" step="10" oninput="syncAdv()">
+        </div>
+        <div class="slider-field">
+          <div class="lab"><span class="dim">止盈线</span><b id="tpVal">不限</b></div>
+          <input type="range" id="tpSlider" min="0" max="300" value="0" step="10" oninput="syncAdv()">
+        </div>
+        <div class="slider-field">
+          <div class="lab"><span class="dim">止损线</span><b id="slVal">-30%</b></div>
+          <input type="range" id="slSlider" min="0" max="80" value="30" step="5" oninput="syncAdv()">
+        </div>
+      </div>
+
+      <div class="risk-note">⚠️<span>跟单有风险。预期收益基于历史表现模拟推算，不代表未来。交易员近期表现可能变化，建议设置止损并在<b>我的跟单</b>页持续关注。</span></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" style="width:100%" id="cmConfirm" onclick="confirmCopy()">存入 <span class="mono" id="cmConfirmAmt">$500</span> 并开启跟单</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ DEPOSIT / WITHDRAW MODAL ============ -->
+<div class="modal-backdrop" id="fundModal">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-head"><b id="fundTitle" style="font-size:16px">存入资金</b><button class="close-x" onclick="closeModal('fundModal')">×</button></div>
+    <div class="modal-body">
+      <div id="depositInfo" class="hidden">
+        <p class="dim" style="font-size:13px;margin-bottom:12px">向以下地址转入 USDC（演示：直接输入金额模拟到账）</p>
+        <div class="card" style="padding:12px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <code class="mono" style="font-size:12px;color:var(--cyan)">0x7a3f…9c2E</code>
+          <button class="btn btn-ghost btn-sm" onclick="toast('地址已复制')">复制</button>
+        </div>
+      </div>
+      <div class="field"><label id="fundLabel">金额 (USDC)</label>
+        <input id="fundAmount" type="number" value="1000" min="0" style="font-family:var(--mono);font-size:18px">
+      </div>
+      <div class="quickchips">
+        <button onclick="fundQuick(100)">+100</button><button onclick="fundQuick(500)">+500</button>
+        <button onclick="fundQuick(1000)">+1000</button><button onclick="fundQuick(5000)">+5000</button>
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-primary" style="width:100%" id="fundConfirm" onclick="confirmFund()">确认</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ========================= STATE ========================= */
+const state = {
+  balance: 5000,
+  locked: 0,
+  cat: 'perp',
+  win: '7d',
+  trendFilter: 'all',
+  insiderKind: 'all',
+  positions: [],      // active copies
+  closed: [],         // closed copies
+  tx: [{t:'充值 (演示初始资金)', amt:+5000, when:'刚刚'}],
+  activeTrader: null,
+};
+const LS_KEY = 'copychain_v2';
+function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify({balance:state.balance,locked:state.locked,positions:state.positions,closed:state.closed,tx:state.tx})); }catch(e){} }
+function load(){ try{ const d=JSON.parse(localStorage.getItem(LS_KEY)); if(d){Object.assign(state,d); return true;} }catch(e){} return false; }
+function mkPos(trader,cat,invested,ratio,daysAgo){
+  const d=new Date(Date.now()-daysAgo*864e5).toLocaleDateString('zh-CN');
+  return {pid:'seed'+trader.id, traderId:trader.id, name:trader.name, emoji:trader.emoji, tag:trader.tag, cat,
+    invested, current:invested, ratio, sl:30, tp:0, trend:trader.trend, r7:trader.r7, startRoi:trader.r30, opened:d};
+}
+function seedDemo(){
+  const p1=PERP.find(x=>x.id==='p1'), p5=PERP.find(x=>x.id==='p5'), m1=MEME.find(x=>x.id==='m1'), p6=PERP.find(x=>x.id==='p6');
+  state.positions=[ mkPos(p1,'perp',1500,1,9), mkPos(p5,'perp',800,0.5,5), mkPos(m1,'meme',1200,1,12) ];
+  state.positions.forEach(p=>{ p.pnl=simulatePnl(p); p.current=p.invested+p.pnl; });
+  const closed=mkPos(p6,'perp',1000,1,22); closed.pnl=Math.round(1000*0.146); closed.current=1000+closed.pnl; closed.closedAt=new Date(Date.now()-3*864e5).toLocaleDateString('zh-CN');
+  state.closed=[closed];
+  state.locked=state.positions.reduce((s,p)=>s+p.invested,0); // 3500
+  state.balance=2600;
+  state.tx=[
+    {t:`停止跟单 ${p6.name}（返还）`,amt:+closed.current,when:'3 天前'},
+    {t:`开启跟单 ${m1.name}`,amt:-1200,when:'12 天前'},
+    {t:`开启跟单 ${p5.name}`,amt:-800,when:'5 天前'},
+    {t:`开启跟单 ${p1.name}`,amt:-1500,when:'9 天前'},
+    {t:'存入资金',amt:+5000,when:'15 天前'},
+    {t:'充值 (演示初始资金)',amt:+3000,when:'20 天前'},
+  ];
+}
+
+/* ========================= MOCK DATA ========================= */
+// real-looking addresses sampled from lookonchain data + synthetic
+function spark(trend, n=20){ // generate cumulative return series %
+  let v=0, out=[v]; const drift = trend==='up'?1.6: trend==='down'?-1.1: 0.2;
+  let seed = trend.length*7+n;
+  const rnd=()=>{seed=(seed*9301+49297)%233280;return seed/233280;};
+  for(let i=1;i<n;i++){ v += drift + (rnd()-0.5)*5; out.push(+v.toFixed(1)); }
+  return out;
+}
+const PERP = [
+  {id:'p1',name:'HyperWhale',addr:'0xca97c7c6ef91cafabe2c0796647c3587d232651e',tag:'永续巨鲸',emoji:'🐋',win:71,roi:412,r7:28.4,r30:96,followers:1842,aum:2840000,profitablePct:78,followerPnl:612000,trend:'up',assets:['BTC','ETH','SOL','HYPE']},
+  {id:'p2',name:'0xDegenKing',addr:'0x989b96317735d70a7762bf96c034b203713aae18',tag:'高频狙击',emoji:'👑',win:64,roi:287,r7:19.2,r30:61,followers:1120,aum:1560000,profitablePct:69,followerPnl:298000,trend:'up',assets:['SOL','HYPE','SUI']},
+  {id:'p3',name:'MacroSniper',addr:'0x3f1a9d2b7c4e8a05f6d1b3e9c2a7f8b4d6e01c23',tag:'波段交易',emoji:'🎯',win:68,roi:198,r7:12.6,r30:44,followers:904,aum:1210000,profitablePct:73,followerPnl:184000,trend:'up',assets:['BTC','ETH']},
+  {id:'p4',name:'FundingFarmer',addr:'0x8b2c4e6a1f9d3b7c5e0a8f2d4b6c9e1a3f5d7b09',tag:'资金费套利',emoji:'🌾',win:81,roi:112,r7:3.2,r30:9.8,followers:2310,aum:4100000,profitablePct:88,followerPnl:402000,trend:'flat',assets:['BTC','ETH','SOL']},
+  {id:'p5',name:'LeverageLord',addr:'0x1d7f3a9c5e2b8d4a6f0c3e7b9d1a5c8f2e4b6d08',tag:'高杠杆',emoji:'⚡',win:52,roi:520,r7:-14.8,r30:-31,followers:680,aum:720000,profitablePct:41,followerPnl:-96000,trend:'down',assets:['HYPE','PEPE','WIF']},
+  {id:'p6',name:'SteadyEddie',addr:'0x6e2b8d4a1f7c3e9b5d0a6f2c4e8b1d3a7f5c9e04',tag:'稳健增长',emoji:'🛡️',win:74,roi:88,r7:4.1,r30:12.4,followers:1540,aum:2200000,profitablePct:82,followerPnl:218000,trend:'up',assets:['BTC','ETH','SOL']},
+  {id:'p7',name:'AltRotator',addr:'0x4a6c8e2b7d1f3a9c5e0b8d4f6a2c7e9b1d3a5f07',tag:'山寨轮动',emoji:'🔄',win:59,roi:156,r7:8.9,r30:27,followers:512,aum:640000,profitablePct:62,followerPnl:71000,trend:'up',assets:['SUI','XRP','HYPE']},
+  {id:'p8',name:'NightShift',addr:'0x9c3e7b1d5a2f8c4e6b0d9a3f7c1e5b2d4a6f8c02',tag:'夜盘手',emoji:'🌙',win:61,roi:134,r7:-6.3,r30:5.2,followers:388,aum:410000,profitablePct:57,followerPnl:22000,trend:'down',assets:['BTC','SOL']},
+];
+const MEME = [
+  {id:'m1',name:'SolSniper.sol',addr:'7xKQ…r9Fp (Solana)',tag:'新币狙击',emoji:'🎯',win:63,roi:1840,r7:112,r30:390,followers:3200,aum:1900000,profitablePct:71,followerPnl:980000,trend:'up',assets:['WIF','POPCAT','PNUT','MEW']},
+  {id:'m2',name:'0xMemeLord',addr:'0x2e8c4a6f1d9b3e7c5a0f8d2b4c6e9a1f3d5b7c08',tag:'ETH 土狗',emoji:'🐸',win:58,roi:920,r7:67,r30:210,followers:1680,aum:840000,profitablePct:64,followerPnl:312000,trend:'up',assets:['PEPE','MOG','TURBO']},
+  {id:'m3',name:'BaseDegen',addr:'0x5d1a7f3c9e2b8d4a6c0f3e7b1d9a5c2f4e6b8d01',tag:'Base 生态',emoji:'🔵',win:55,roi:640,r7:34,r30:128,followers:940,aum:520000,profitablePct:59,followerPnl:142000,trend:'up',assets:['BRETT','DEGEN','TOSHI']},
+  {id:'m4',name:'DiamondHands',addr:'9pLm…k2Qw (Solana)',tag:'长线埋伏',emoji:'💎',win:72,roi:430,r7:9,r30:38,followers:2100,aum:1300000,profitablePct:76,followerPnl:388000,trend:'flat',assets:['BONK','WIF']},
+  {id:'m5',name:'RugRadar',addr:'0x7c3e9b1d5a2f8c4e6b0d3a7f1c5e9b2d4a6f8c03',tag:'高风险高回报',emoji:'📡',win:44,roi:2400,r7:-38,r30:-52,followers:760,aum:380000,profitablePct:38,followerPnl:-88000,trend:'down',assets:['新币','pump.fun']},
+  {id:'m6',name:'ApeMachine',addr:'Dk3f…p8Lm (Solana)',tag:'快进快出',emoji:'🦍',win:61,roi:780,r7:48,r30:156,followers:1340,aum:710000,profitablePct:66,followerPnl:204000,trend:'up',assets:['POPCAT','GIGA','FWOG']},
+];
+const INSIDER = [
+  {id:'i1',kind:'meme',name:'新钱包 0x4F…A2',addr:'0x4f8a2c6e1d9b3f7a5c0e8d2b4f6a9c1e3d5b7a02',tag:'创建 3 天',emoji:'🆕',age:'3 天前创建',funded:'从 Binance 提现 50 ETH',win:null,roi:null,followers:142,aum:38000,trend:'up',
+    buys:[{t:'PEPE2.0',m:'+240%',when:'2h 前'},{t:'$NEIRO',m:'+88%',when:'5h 前'},{t:'$GOAT',m:'+12%',when:'1d 前'}]},
+  {id:'i2',kind:'meme',name:'新钱包 0x9C…7B',addr:'0x9c7b1d5a2f8c4e6b0d3a7f1c5e9b2d4a6f8c3e01',tag:'创建 18 小时',emoji:'🆕',age:'18 小时前创建',funded:'从 Tornado 混币提现',win:null,roi:null,followers:89,aum:21000,trend:'up',
+    buys:[{t:'$ZEUS',m:'+420%',when:'40m 前'},{t:'$MORPHO',m:'+6%',when:'3h 前'}]},
+  {id:'i3',kind:'meme',name:'新钱包 Hx…9k',addr:'Hx2k…9kPq (Solana)',tag:'创建 2 天',emoji:'🆕',age:'2 天前创建',funded:'从 Kraken 提现 1200 SOL',win:null,roi:null,followers:210,aum:64000,trend:'up',
+    buys:[{t:'$PUMP',m:'+1,200%',when:'6h 前'},{t:'$HOUSE',m:'+310%',when:'12h 前'},{t:'$USELESS',m:'+45%',when:'1d 前'}]},
+  {id:'i4',kind:'meme',name:'新钱包 0x2A…E8',addr:'0x2a6c8e1d4f9b3a7c5e0d8f2b4a6c9e1d3f5b7e08',tag:'创建 5 天',emoji:'🆕',age:'5 天前创建',funded:'从新桥接地址注资',win:null,roi:null,followers:56,aum:12000,trend:'flat',
+    buys:[{t:'$FARTCOIN',m:'+68%',when:'4h 前'},{t:'$AI16Z',m:'-8%',when:'1d 前'}]},
+  {id:'i5',kind:'perp',name:'新钱包 0xB3…F1',addr:'0xb3f1a9c5e2d8b4a6f0c3e7b1d9a5c8f2e4b6d7a1',tag:'创建 1 天',emoji:'🆕',age:'26 小时前创建',funded:'从 Binance 提现 500,000 USDC',win:null,roi:null,followers:318,aum:142000,trend:'up',assets:['BTC','ETH','HYPE'],
+    trades:[{t:'ETH',dir:'做多',lev:'10x',pnl:'+68%',when:'3h 前',open:true},{t:'BTC',dir:'做多',lev:'5x',pnl:'+22%',when:'8h 前',open:true},{t:'HYPE',dir:'做空',lev:'3x',pnl:'+14%',when:'1d 前',open:false}]},
+  {id:'i6',kind:'perp',name:'新钱包 0x7D…C9',addr:'0x7d c92e4a6f1d9b3e7c5a0f8d2b4c6e9a1f3d5b7c92'.replace(/ /g,''),tag:'创建 4 天',emoji:'🆕',age:'4 天前创建',funded:'从 OKX 提现 80 ETH',win:null,roi:null,followers:97,aum:54000,trend:'up',assets:['SOL','SUI'],
+    trades:[{t:'SOL',dir:'做多',lev:'20x',pnl:'+310%',when:'5h 前',open:true},{t:'SUI',dir:'做多',lev:'10x',pnl:'+42%',when:'1d 前',open:false}]},
+  {id:'i7',kind:'perp',name:'新钱包 0x1E…A4',addr:'0x1ea4c8e2b7d1f3a9c5e0b8d4f6a2c7e9b1d3a5f4',tag:'创建 12 小时',emoji:'🆕',age:'12 小时前创建',funded:'从新桥接地址注资 120 ETH',win:null,roi:null,followers:44,aum:29000,trend:'flat',assets:['BTC','PEPE'],
+    trades:[{t:'BTC',dir:'做空',lev:'25x',pnl:'-18%',when:'2h 前',open:true},{t:'PEPE',dir:'做多',lev:'10x',pnl:'+8%',when:'6h 前',open:true}]},
+];
+function catData(){ return state.cat==='perp'?PERP: state.cat==='meme'?MEME: INSIDER; }
+function allTraderById(id){ return [...PERP,...MEME,...INSIDER].find(t=>t.id===id); }
+
+/* ========================= HELPERS ========================= */
+const fmt = n => '$'+Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:0});
+const fmt2 = n => '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct = n => (n>=0?'+':'')+n+'%';
+const sign = n => n>=0?'green':'red';
+function shortAddr(a){ return a.length>20? a.slice(0,6)+'…'+a.slice(-4): a; }
+function sparkSVG(data, trend, w=300, h=40){
+  const min=Math.min(...data), max=Math.max(...data), range=(max-min)||1;
+  const pts=data.map((v,i)=>[i/(data.length-1)*w, h-((v-min)/range)*(h-6)-3]);
+  const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const col = trend==='up'?'var(--green)': trend==='down'?'var(--red)':'var(--cyan)';
+  const area = d+` L${w} ${h} L0 ${h} Z`;
+  const gid='g'+Math.random().toString(36).slice(2,7);
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1">
+    <stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${area}" fill="url(#${gid})"/><path d="${d}" fill="none" stroke="${col}" stroke-width="1.6"/></svg>`;
+}
+// deterministic RNG from string seed
+function seeded(seedStr){ let s=0; for(const c of seedStr) s=(s*31+c.charCodeAt(0))%233280; return ()=>{s=(s*9301+49297)%233280;return s/233280;}; }
+// generate trade history for a trader (perp or meme)
+function genTrades(t){
+  const rnd=seeded(t.id+'tr');
+  const isMeme = t.kind==='meme' || (t.kind===undefined && t.id&&t.id[0]==='m');
+  const assets = t.assets || (t.buys? t.buys.map(b=>b.t) : ['BTC','ETH','SOL']);
+  const times=['12分钟前','1小时前','3小时前','7小时前','14小时前','1天前','2天前','3天前','5天前','8天前','12天前','20天前'];
+  const n=12, out=[];
+  for(let i=0;i<n;i++){
+    const asset=assets[Math.floor(rnd()*assets.length)];
+    const long = rnd()>0.38;
+    const win = rnd() < (t.win? t.win/100 : 0.6);
+    const mag = (isMeme? (10+rnd()*480) : (2+rnd()*55));
+    const ret = +( (win?1:-1) * mag * (win?1:0.6) ).toFixed(1);
+    const size = Math.round((isMeme? 500+rnd()*8000 : 2000+rnd()*45000));
+    const open = i<2 && rnd()>0.4;
+    out.push({asset, long, ret, size, when:times[i], open, lev: isMeme? null : (long?[3,5,10,20,25][Math.floor(rnd()*5)]+'x':[3,5,10][Math.floor(rnd()*3)]+'x'), isMeme});
+  }
+  return out;
+}
+// generate follower list
+function genFollowers(t){
+  const rnd=seeded(t.id+'fo');
+  const names=['0x3a…F2','0x9c…1B','Gk…p8','0x4f…A2','7xK…r9','0x2e…C8','Dk…p8','0x7d…E4','Hx…9k','0x1e…A4','0x5d…B7','9pL…k2'];
+  const n=Math.min(10, Math.max(5, Math.floor(t.followers/40)));
+  const maxH=ageHoursOf(t); const out=[];
+  for(let i=0;i<n;i++){
+    const invested=Math.round(200+rnd()*9800);
+    const profitable = rnd() < (t.profitablePct||60)/100;
+    const roi = +((profitable?1:-1)*(5+rnd()*(t.r30>0?Math.abs(t.r30):40))).toFixed(1);
+    const fh=0.3+rnd()*(maxH-0.3);
+    out.push({addr:names[i%names.length], invested, pnl:Math.round(invested*roi/100), roi, since:sinceLabel(fh)});
+  }
+  return out.sort((a,b)=>b.pnl-a.pnl);
+}
+// ----- PERP: current positions / open orders / closed trades / raw fills -----
+const PX={BTC:97400,ETH:3620,SOL:214,HYPE:38.2,SUI:4.15,XRP:2.42,PEPE:0.0000182,WIF:2.84};
+function px(a){ return PX[a]||(10+a.length); }
+// wallet age in hours (insiders are new; normal traders treated as long-lived)
+function ageHoursOf(t){ if(t.kind===undefined) return 24*120; const m=(t.age||'').match(/(\d+)/); const num=m?+m[1]:1; return /小时/.test(t.age||'')?num:num*24; }
+function relLabel(h){ if(h<1) return '刚刚'; if(h<24) return Math.round(h)+'小时前'; return Math.round(h/24)+'天前'; }
+function sinceLabel(h){ if(h<1) return '不到1小时'; if(h<24) return Math.round(h)+'小时'; return Math.round(h/24)+'天'; }
+// n descending time labels bounded by wallet age; normal traders use the nice fixed array
+function timeLabels(t,n,fallbackArr){
+  if(t.kind===undefined) return fallbackArr;
+  const maxH=ageHoursOf(t); const rnd=seeded(t.id+'tm'); const hs=[];
+  for(let i=0;i<n;i++) hs.push(0.3+rnd()*(maxH-0.3));
+  hs.sort((a,b)=>a-b); return hs.map(relLabel);
+}
+function genPositions(t){
+  const rnd=seeded(t.id+'pos'); const assets=t.assets||['BTC','ETH','SOL'];
+  const n=t.trend==='down'?2:Math.min(3,assets.length); const out=[];
+  for(let i=0;i<n;i++){
+    const a=assets[i]; const long = t.trend==='up'? rnd()>0.25 : rnd()>0.55;
+    const entry=px(a)*(1+(rnd()-0.5)*0.06); const mark=px(a);
+    const lev=[3,5,10,20,25][Math.floor(rnd()*5)];
+    const sizeUsd=Math.round(8000+rnd()*90000);
+    const dir=long?1:-1; const chg=(mark-entry)/entry*dir;
+    const uPnl=Math.round(sizeUsd*chg); const uPct=+(chg*lev*100).toFixed(1);
+    const liq=long? entry*(1-0.9/lev): entry*(1+0.9/lev);
+    out.push({a,long,entry,mark,lev,sizeUsd,margin:Math.round(sizeUsd/lev),uPnl,uPct,liq,
+      funding:+((rnd()-0.4)*20).toFixed(1)});
+  }
+  return out;
+}
+function genOrders(t){
+  const rnd=seeded(t.id+'ord'); const assets=t.assets||['BTC','ETH']; const n=Math.floor(rnd()*3);
+  const types=['限价','止盈','止损']; const out=[];
+  for(let i=0;i<n;i++){ const a=assets[i%assets.length]; const long=rnd()>0.5;
+    out.push({a,long,type:types[Math.floor(rnd()*3)],price:+(px(a)*(1+(rnd()-0.5)*0.12)).toFixed(a==='PEPE'?8:2),
+      sizeUsd:Math.round(3000+rnd()*40000)}); }
+  return out;
+}
+function genClosedPerp(t){
+  const rnd=seeded(t.id+'cls'); const assets=t.assets||['BTC','ETH','SOL'];
+  const times=timeLabels(t,10,['2小时前','今天 09:12','昨天 22:40','昨天 14:05','2天前','3天前','5天前','6天前','9天前','12天前']);
+  const out=[];
+  for(let i=0;i<10;i++){ const a=assets[Math.floor(rnd()*assets.length)]; const long=rnd()>0.4;
+    const win=rnd()<(t.win?t.win/100:0.6); const lev=[3,5,10,20][Math.floor(rnd()*4)];
+    const entry=px(a)*(1+(rnd()-0.5)*0.05); const exit=entry*(1+(win?1:-1)*(0.01+rnd()*0.08)*(long?1:-1>0?1:1));
+    const size=Math.round(6000+rnd()*70000); const roi=+((win?1:-1)*(3+rnd()*60)).toFixed(1);
+    out.push({a,long,lev,entry,exit:entry*(1+(win?1:-1)*(0.5+rnd()*5)/100*(long?1:-1)* (long?1:1)),size,pnl:Math.round(size*roi/100/lev*lev/100*100),roi,
+      dur:['18m','2h','6h','1d','3d'][Math.floor(rnd()*5)],when:times[i]}); }
+  // recompute pnl cleanly
+  out.forEach(o=>{ o.pnl=Math.round(o.size*o.roi/100); });
+  return out;
+}
+function genFills(t){
+  const rnd=seeded(t.id+'fil'); const assets=t.assets||['BTC','ETH','SOL'];
+  const times=timeLabels(t,12,['12:48:02','12:31:55','11:07:19','09:52:40','昨天 23:11','昨天 20:03','昨天 15:44','2天前 10:22','3天前 18:30','3天前 08:15','5天前 14:09','6天前 21:50']);
+  const out=[];
+  for(let i=0;i<12;i++){ const a=assets[Math.floor(rnd()*assets.length)]; const long=rnd()>0.5; const open=rnd()>0.5;
+    const price=+(px(a)*(1+(rnd()-0.5)*0.05)).toFixed(a==='PEPE'?8:2); const size=Math.round(2000+rnd()*40000);
+    out.push({a,long,open,price,size,fee:+(size*0.00035).toFixed(2),when:times[i]}); }
+  return out;
+}
+// ----- MEME: token-level PnL (GMGN / Debot style) -----
+function genMemeTokens(t){
+  const rnd=seeded(t.id+'tok');
+  let names = (t.assets||[]).concat(t.buys?t.buys.map(b=>b.t):[]);
+  const pool=['WIF','POPCAT','PNUT','MEW','PEPE','MOG','TURBO','BRETT','DEGEN','BONK','GIGA','FWOG','$PUMP','$ZEUS','$GOAT','$NEIRO'];
+  while(names.length<9) names.push(pool[Math.floor(rnd()*pool.length)]);
+  names=[...new Set(names)].slice(0,9);
+  const times=timeLabels(t,names.length,['5分钟前','1小时前','3小时前','7小时前','1天前','2天前','4天前','8天前','15天前']);
+  return names.map((sym,i)=>{
+    const win=rnd()<(t.win?t.win/100:0.6);
+    const bought=Math.round(300+rnd()*12000);
+    const soldRatio=rnd(); const sold=Math.round(bought*soldRatio*(win?1.4+rnd()*4:0.3+rnd()*0.6));
+    const holding=Math.round(bought*(1-soldRatio)*(win?1.6+rnd()*3:0.4+rnd()*0.5));
+    const pnl=sold+holding-bought; const roi=+(pnl/bought*100).toFixed(0);
+    return {sym,bought,sold,holding,pnl,roi,txns:Math.floor(2+rnd()*40),when:times[i%times.length]};
+  }).sort((a,b)=>b.pnl-a.pnl);
+}
+function trendBadge(t){
+  if(t==='up') return '<span class="badge green">📈 近期上升</span>';
+  if(t==='down') return '<span class="badge red">📉 近期下降</span>';
+  return '<span class="badge cyan">➡️ 近期平稳</span>';
+}
+
+/* ========================= LOGIN / ROUTER ========================= */
+function doLogin(){ document.getElementById('login').classList.add('hidden'); document.getElementById('app').classList.remove('hidden'); go('discover'); }
+function go(v){
+  ['discover','portfolio','detail','account'].forEach(x=>{
+    document.getElementById('view-'+x).classList.toggle('hidden', x!==v);
+  });
+  ['discover','portfolio','account'].forEach(x=>{
+    document.querySelector(`nav button[data-view="${x}"]`).classList.toggle('active', x===v);
+  });
+  if(v==='portfolio') renderPortfolio();
+  if(v==='account') renderAccount();
+  if(v==='detail') renderDetail();
+  window.scrollTo(0,0);
+}
+
+/* ========================= DISCOVER ========================= */
+function setCat(c){ state.cat=c; document.querySelectorAll('#catTabs button').forEach(b=>b.classList.toggle('active',b.dataset.cat===c));
+  const ins = c==='insider';
+  document.getElementById('normalTools').style.display = ins?'none':'flex';
+  document.getElementById('insiderHint').style.display = ins?'block':'none';
+  renderTraders(); }
+function setWin(w){ state.win=w; document.querySelectorAll('#winChips button').forEach(b=>b.classList.toggle('active',b.dataset.win===w)); renderTraders(); }
+function setTrendFilter(t,el){ state.trendFilter=t; el.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('active')); el.classList.add('active'); renderTraders(); }
+function setInsiderKind(k){ state.insiderKind=k; document.querySelectorAll('#insiderKindChips button').forEach(b=>b.classList.toggle('active',b.dataset.k===k)); renderTraders(); }
+
+function recentReturn(t){ return state.win==='7d'?t.r7: state.win==='30d'?t.r30: t.roi; }
+
+function renderHero(){
+  const el=document.getElementById('hero');
+  if(state.cat==='insider'){ el.innerHTML=''; return; }
+  const list=catData().filter(t=>t.trend==='up').sort((a,b)=>b.r7-a.r7);
+  const t=list[0]; if(!t){el.innerHTML='';return;}
+  el.innerHTML=`<div class="hero"><div class="hero-grid">
+    <div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        <span class="badge green">🔥 本周最强上升</span>${trendBadge(t.trend)}
+      </div>
+      <div style="display:flex;align-items:center;gap:13px">
+        <div class="t-avatar" style="width:52px;height:52px;font-size:22px">${t.emoji}</div>
+        <div><div style="font-size:20px;font-weight:800">${t.name}</div>
+        <div class="t-sub">${shortAddr(t.addr)} · ${t.tag}</div></div>
+      </div>
+      <p class="dim" style="margin:14px 0 16px;font-size:13px">近 7 天回报 <b class="green mono">${pct(t.r7)}</b>，${t.followers.toLocaleString()} 人跟单，其中 <b class="green">${t.profitablePct}%</b> 盈利。资金持续流入，趋势向上。</p>
+      <button class="btn btn-primary" onclick="openCopy('${t.id}')">立即跟单 →</button>
+    </div>
+    <div>${sparkSVG(spark('up',24),'up',360,120).replace('class="spark"','style="height:120px;width:100%"')}
+      <div style="display:flex;justify-content:space-around;margin-top:12px;text-align:center">
+        <div><div class="faint" style="font-size:11px">总回报</div><div class="mono green" style="font-size:18px;font-weight:800">${pct(t.roi)}</div></div>
+        <div><div class="faint" style="font-size:11px">胜率</div><div class="mono" style="font-size:18px;font-weight:800">${t.win}%</div></div>
+        <div><div class="faint" style="font-size:11px">跟单总额</div><div class="mono cyan" style="font-size:18px;font-weight:800">${fmt(t.aum)}</div></div>
+      </div>
+    </div>
+  </div></div>`;
+}
+
+function renderTraders(){
+  document.getElementById('cnt-perp').textContent=PERP.length;
+  document.getElementById('cnt-meme').textContent=MEME.length;
+  document.getElementById('cnt-insider').textContent=INSIDER.length;
+  renderHero();
+  const grid=document.getElementById('traderGrid');
+  if(state.cat==='insider'){
+    let il=INSIDER.filter(t=>state.insiderKind==='all'||t.kind===state.insiderKind);
+    grid.innerHTML = il.map(insiderCard).join('') || '<div class="empty">暂无该类型的新钱包</div>'; return;
+  }
+  let list=[...catData()];
+  const q=(document.getElementById('searchInput').value||'').toLowerCase();
+  if(q) list=list.filter(t=>t.name.toLowerCase().includes(q)||t.addr.toLowerCase().includes(q));
+  if(state.trendFilter==='up') list=list.filter(t=>t.trend==='up');
+  const sort=document.getElementById('sortSel').value;
+  list.sort((a,b)=> sort==='recent'? recentReturn(b)-recentReturn(a): sort==='roi'? b.roi-a.roi: sort==='win'? b.win-a.win: b.followers-a.followers);
+  grid.innerHTML = list.map((t,i)=>traderCard(t,i)).join('') || '<div class="empty">没有符合条件的交易员</div>';
+}
+
+function traderCard(t,i){
+  const rr=recentReturn(t), winLabel=state.win==='7d'?'近7天':state.win==='30d'?'近30天':'总';
+  return `<div class="card trader">
+    <span class="rank">#${i+1}</span>
+    <div class="trader-head">
+      <div class="t-avatar">${t.emoji}</div>
+      <div style="min-width:0">
+        <div class="t-name">${t.name} ${trendBadge(t.trend)}</div>
+        <div class="t-sub">${shortAddr(t.addr)} · ${t.tag}</div>
+      </div>
+    </div>
+    ${sparkSVG(spark(t.trend),t.trend)}
+    <div class="statrow">
+      <div class="stat"><div class="k">${winLabel}回报</div><div class="v ${sign(rr)}">${pct(rr)}</div></div>
+      <div class="stat"><div class="k">胜率</div><div class="v">${t.win}%</div></div>
+      <div class="stat"><div class="k">总回报</div><div class="v ${sign(t.roi)}">${pct(t.roi)}</div></div>
+    </div>
+    <div class="tokenchips">${t.assets.map(a=>`<span class="tchip">${a}</span>`).join('')}</div>
+    <div class="follow-stats">
+      <div class="fs"><span class="faint">跟单人数</span><b>${t.followers.toLocaleString()}</b></div>
+      <div class="fs"><span class="faint">跟单总额</span><b class="cyan">${fmt(t.aum)}</b></div>
+      <div class="fs"><span class="faint">盈利占比</span><b class="${t.profitablePct>=50?'green':'red'}">${t.profitablePct}%</b></div>
+      <div class="fs"><span class="faint">跟单者总盈亏</span><b class="${sign(t.followerPnl)}">${t.followerPnl>=0?'+':'-'}${fmt(t.followerPnl)}</b></div>
+    </div>
+    <div class="trader-cta">
+      <button class="btn btn-ghost btn-sm" style="flex:0 0 auto" onclick="openDetail('${t.id}')">详情</button>
+      <button class="btn btn-primary" onclick="openCopy('${t.id}')">跟单</button>
+    </div>
+  </div>`;
+}
+
+function insiderCard(t){
+  const kindBadge = t.kind==='perp'? '<span class="badge cyan">⚡ 永续</span>' : '<span class="badge green">🎯 现货</span>';
+  const body = t.kind==='perp'
+    ? `<div class="faint" style="font-size:11px;font-weight:600;margin-bottom:8px">近期永续持仓</div>
+       <div class="tokenchips">${t.trades.map(x=>`<span class="tchip">${x.t} <span class="${x.dir==='做空'?'red':'green'}">${x.dir}</span> ${x.lev} <span class="mult ${x.pnl[0]==='-'?'red':'green'}">${x.pnl}</span> ${x.open?'<span class="faint" style="font-weight:500">持仓中</span>':'<span class="faint" style="font-weight:500">已平</span>'}</span>`).join('')}</div>`
+    : `<div class="faint" style="font-size:11px;font-weight:600;margin-bottom:8px">近期买入的 MEME</div>
+       <div class="tokenchips">${t.buys.map(b=>`<span class="tchip">${b.t} <span class="mult ${b.m[0]==='-'?'red':'green'}">${b.m}</span> <span class="faint" style="font-weight:500">${b.when}</span></span>`).join('')}</div>`;
+  return `<div class="card trader">
+    <div class="trader-head">
+      <div class="t-avatar" style="background:linear-gradient(135deg,rgba(224,179,78,.25),rgba(27,224,122,.15))">${t.emoji}</div>
+      <div style="min-width:0">
+        <div class="t-name">${t.name} ${kindBadge}</div>
+        <div class="t-sub">${shortAddr(t.addr)} · <span class="amber">${t.tag}</span></div>
+      </div>
+    </div>
+    <div style="font-size:12px;color:var(--dim);display:flex;flex-direction:column;gap:5px">
+      <div>🕐 ${t.age}</div><div>💰 资金来源：${t.funded}</div>
+    </div>
+    <div style="border-top:.5px solid var(--card-border);padding-top:11px">${body}</div>
+    <div class="follow-stats">
+      <div class="fs"><span class="faint">已跟单人数</span><b>${t.followers.toLocaleString()}</b></div>
+      <div class="fs"><span class="faint">跟单总额</span><b class="cyan">${fmt(t.aum)}</b></div>
+      <div class="fs"><span class="faint">状态</span><b class="green">活跃交易中</b></div>
+    </div>
+    <div class="trader-cta">
+      <button class="btn btn-ghost btn-sm" style="flex:0 0 auto" onclick="openDetail('${t.id}')">详情</button>
+      <button class="btn btn-primary" onclick="openCopy('${t.id}')">⚡ 一键跟单</button>
+    </div>
+  </div>`;
+}
+
+/* ========================= TRADER DETAIL ========================= */
+let detailTab='overview';
+function openDetail(id){
+  const t=allTraderById(id); if(!t) return;
+  state.activeTrader=t; detailTab='overview';
+  state.detailFrom = document.getElementById('view-portfolio').classList.contains('hidden')===false ? 'portfolio' : 'discover';
+  go('detail');
+}
+function backFromDetail(){ go(state.detailFrom||'discover'); }
+let detailSub=null;
+function setDetailTab(tab){ detailTab=tab; detailSub=null; renderDetail(); }
+function setDetailSub(s){ detailSub=s; renderDetail(); }
+function renderDetail(){
+  const t=state.activeTrader; if(!t) return;
+  const isInsider = t.kind!==undefined;
+  const head=`
+    <div class="card" style="padding:18px 20px;margin-top:14px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+      <div class="t-avatar" style="width:54px;height:54px;font-size:24px">${t.emoji}</div>
+      <div style="flex:1;min-width:200px"><div style="font-size:20px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap">${t.name} ${trendBadge(t.trend)}</div>
+      <div class="t-sub" style="word-break:break-all;margin-top:3px">${t.addr} · ${t.tag}</div></div>
+      <button class="btn btn-primary" onclick="openCopy('${t.id}')">${isInsider?'⚡ 一键跟单':'跟单'}</button>
+    </div>
+    <div class="dtabs">
+      <button class="${detailTab==='overview'?'active':''}" onclick="setDetailTab('overview')">概览</button>
+      <button class="${detailTab==='trades'?'active':''}" onclick="setDetailTab('trades')">交易记录</button>
+      <button class="${detailTab==='followers'?'active':''}" onclick="setDetailTab('followers')">跟单用户 <span class="faint">${t.followers.toLocaleString()}</span></button>
+    </div>`;
+  const isMemeTrader = t.kind==='meme' || (t.kind===undefined && t.id[0]==='m');
+  let body='';
+  if(detailTab==='overview'){
+    const row=(k,v,cls)=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:.5px solid var(--card-border)"><span class="faint" style="font-size:12px">${k}</span><b class="mono ${cls||''}" style="font-size:14px">${v}</b></div>`;
+    const kpis = isInsider
+      ? `<div class="stat"><div class="k">钱包年龄</div><div class="v" style="font-size:15px">${t.age.replace('前创建','').replace('前','')}</div></div>
+         <div class="stat"><div class="k">类型</div><div class="v" style="font-size:15px">${t.kind==='perp'?'永续合约':'现货 MEME'}</div></div>
+         <div class="stat"><div class="k">已跟单人数</div><div class="v">${t.followers}</div></div>
+         <div class="stat"><div class="k">跟单总额</div><div class="v cyan" style="font-size:15px">${fmt(t.aum)}</div></div>`
+      : `<div class="stat"><div class="k">总回报</div><div class="v ${sign(t.roi)}">${pct(t.roi)}</div></div>
+         <div class="stat"><div class="k">胜率</div><div class="v">${t.win}%</div></div>
+         <div class="stat"><div class="k">近 7 天</div><div class="v ${sign(t.r7)}">${pct(t.r7)}</div></div>
+         <div class="stat"><div class="k">近 30 天</div><div class="v ${sign(t.r30)}">${pct(t.r30)}</div></div>`;
+    const headlineV = t.r30!=null? t.r30 : t.roi;
+    body=`<div class="ov-grid">
+      <div class="card" style="padding:16px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
+          <span class="sec-label" style="margin:0">累计回报走势</span>
+          <span class="mono ${sign(headlineV)}" style="font-size:19px;font-weight:800">${pct(headlineV)}<span class="faint" style="font-size:11px;font-weight:500"> 近30天</span></span>
+        </div>
+        ${sparkSVG(spark(t.trend,30),t.trend,520,120).replace('class="spark"','style="height:120px;width:100%"')}
+        <div class="kpi" style="margin-top:16px">${kpis}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="card" style="padding:16px">
+          <div class="sec-label" style="margin:0 0 4px">跟单数据</div>
+          ${row('跟单人数', t.followers.toLocaleString())}
+          ${row('跟单总额', fmt(t.aum),'cyan')}
+          ${t.profitablePct!=null?row('盈利占比', t.profitablePct+'%','green'):''}
+          ${t.followerPnl!=null?row('跟单者总盈亏',(t.followerPnl>=0?'+':'-')+fmt(t.followerPnl),sign(t.followerPnl)):''}
+          <div style="padding-top:11px"><button class="btn btn-ghost btn-sm" style="width:100%" onclick="setDetailTab('followers')">查看全部跟单用户 →</button></div>
+        </div>
+        ${isInsider? `<div class="card" style="padding:16px"><div class="sec-label" style="margin:0 0 8px">资金来源</div><div style="font-size:13px;line-height:1.5">💰 ${t.funded}</div></div>`:''}
+        <div class="card" style="padding:16px"><div class="sec-label" style="margin:0 0 10px">主要交易资产</div>
+          <div class="tokenchips">${(t.assets||(t.buys?t.buys.map(b=>b.t):['—'])).map(a=>`<span class="tchip">${a}</span>`).join('')}</div></div>
+      </div>
+    </div>`;
+  } else if(detailTab==='trades'){
+    body = isMemeTrader ? memeTradesHtml(t) : perpTradesHtml(t);
+  } else {
+    const fols=genFollowers(t);
+    body=`<p class="faint" style="font-size:12px;margin-bottom:6px">共 ${t.followers.toLocaleString()} 人跟单，展示盈亏排名靠前的部分</p>
+      <div class="fol-row" style="padding-bottom:6px"><span class="th">用户</span><span class="th" style="text-align:right">投入</span><span class="th" style="text-align:right">盈亏</span><span class="th" style="text-align:right">跟单时长</span></div>`
+      + fols.map(f=>`<div class="fol-row">
+        <span class="mono">${f.addr}</span>
+        <span class="mono" style="text-align:right">${fmt(f.invested)}</span>
+        <span class="mono ${sign(f.pnl)}" style="text-align:right;font-weight:700">${f.pnl>=0?'+':'-'}${fmt(f.pnl)} (${pct(f.roi)})</span>
+        <span class="mono faint" style="text-align:right">${f.since}</span>
+      </div>`).join('');
+  }
+  document.getElementById('detailContent').innerHTML=head+body;
+}
+const pxf=(a,v)=> a==='PEPE'? '$'+v.toFixed(8) : '$'+v.toLocaleString('en-US',{maximumFractionDigits:2});
+function subtab(id,label,cnt,active){ return `<button class="${active?'active':''}" onclick="setDetailSub('${id}')">${label}${cnt!=null?`<span class="c">${cnt}</span>`:''}</button>`; }
+function perpTradesHtml(t){
+  const pos=genPositions(t), ord=genOrders(t), cls=genClosedPerp(t), fil=genFills(t);
+  const sub = ['positions','orders','closed','history'].includes(detailSub)? detailSub : 'positions';
+  const tabs=`<div class="subtabs">
+    ${subtab('positions','当前仓位',pos.length,sub==='positions')}
+    ${subtab('orders','限价订单',ord.length,sub==='orders')}
+    ${subtab('closed','已完成交易',cls.length,sub==='closed')}
+    ${subtab('history','历史成交',fil.length,sub==='history')}
+  </div>`;
+  let tbl='';
+  if(sub==='positions'){
+    tbl = pos.length? `<table class="dt"><thead><tr><th>币种</th><th>方向</th><th>杠杆</th><th>仓位价值</th><th>开仓价</th><th>标记价</th><th>强平价</th><th>保证金</th><th>未实现盈亏</th></tr></thead><tbody>`
+      + pos.map(p=>`<tr><td class="sym">${p.a}</td>
+        <td class="${p.long?'green':'red'}">${p.long?'多':'空'}</td><td>${p.lev}x</td>
+        <td>${fmt(p.sizeUsd)}</td><td>${pxf(p.a,p.entry)}</td><td>${pxf(p.a,p.mark)}</td>
+        <td class="amber">${pxf(p.a,p.liq)}</td><td>${fmt(p.margin)}</td>
+        <td class="${sign(p.uPnl)}" style="font-weight:700">${p.uPnl>=0?'+':'-'}${fmt(p.uPnl)}<br><span style="font-size:10px;font-weight:500">${pct(p.uPct)}</span></td></tr>`).join('')
+      + `</tbody></table>` : emptyTbl('当前无持仓');
+  } else if(sub==='orders'){
+    tbl = ord.length? `<table class="dt"><thead><tr><th>币种</th><th>类型</th><th>方向</th><th>委托价</th><th>金额</th></tr></thead><tbody>`
+      + ord.map(o=>`<tr><td class="sym">${o.a}</td><td>${o.type}</td>
+        <td class="${o.long?'green':'red'}">${o.long?'买/多':'卖/空'}</td><td>${pxf(o.a,o.price)}</td><td>${fmt(o.sizeUsd)}</td></tr>`).join('')
+      + `</tbody></table>` : emptyTbl('暂无挂单');
+  } else if(sub==='closed'){
+    tbl = `<table class="dt"><thead><tr><th>币种</th><th>方向</th><th>杠杆</th><th>开仓价</th><th>平仓价</th><th>仓位</th><th>已实现盈亏</th><th>回报率</th><th>时长</th><th>时间</th></tr></thead><tbody>`
+      + cls.map(c=>`<tr><td class="sym">${c.a}</td><td class="${c.long?'green':'red'}">${c.long?'多':'空'}</td><td>${c.lev}x</td>
+        <td>${pxf(c.a,c.entry)}</td><td>${pxf(c.a,c.exit)}</td><td>${fmt(c.size)}</td>
+        <td class="${sign(c.pnl)}" style="font-weight:700">${c.pnl>=0?'+':'-'}${fmt(c.pnl)}</td>
+        <td class="${sign(c.roi)}">${pct(c.roi)}</td><td class="faint">${c.dur}</td><td class="faint">${c.when}</td></tr>`).join('')
+      + `</tbody></table>`;
+  } else {
+    tbl = `<table class="dt"><thead><tr><th>时间</th><th>币种</th><th>动作</th><th>成交价</th><th>金额</th><th>手续费</th></tr></thead><tbody>`
+      + fil.map(f=>`<tr><td class="faint" style="font-family:inherit">${f.when}</td><td class="sym">${f.a}</td>
+        <td class="${f.long?'green':'red'}">${f.open?'开':'平'}${f.long?'多':'空'}</td>
+        <td>${pxf(f.a,f.price)}</td><td>${fmt(f.size)}</td><td class="faint">$${f.fee}</td></tr>`).join('')
+      + `</tbody></table>`;
+  }
+  return tabs + `<div class="dt-wrap">${tbl}</div>`;
+}
+function emptyTbl(msg){ return `<div style="padding:28px;text-align:center;color:var(--faint);font-size:13px">${msg}</div>`; }
+function memeTradesHtml(t){
+  const toks=genMemeTokens(t);
+  const totalPnl=toks.reduce((s,x)=>s+x.pnl,0);
+  const winTok=toks.filter(x=>x.pnl>0).length;
+  const winRate=Math.round(winTok/toks.length*100);
+  const totalInv=toks.reduce((s,x)=>s+x.bought,0);
+  const sub = ['tokens','fills'].includes(detailSub)? detailSub : 'tokens';
+  const summary=`<div class="pnl-summary">
+    <div class="stat"><div class="k">总盈亏</div><div class="v ${sign(totalPnl)}">${totalPnl>=0?'+':'-'}${fmt(totalPnl)}</div></div>
+    <div class="stat"><div class="k">胜率（盈利代币）</div><div class="v">${winRate}%</div></div>
+    <div class="stat"><div class="k">交易代币数</div><div class="v">${toks.length}</div></div>
+    <div class="stat"><div class="k">累计投入</div><div class="v cyan" style="font-size:16px">${fmt(totalInv)}</div></div>
+  </div>`;
+  const tabs=`<div class="subtabs" style="margin-top:16px">
+    ${subtab('tokens','代币盈亏',toks.length,sub==='tokens')}
+    ${subtab('fills','成交记录',null,sub==='fills')}
+  </div>`;
+  let tbl;
+  if(sub==='tokens'){
+    tbl=`<table class="dt"><thead><tr><th>代币</th><th>买入</th><th>卖出</th><th>当前持仓</th><th>总盈亏</th><th>回报率</th><th>笔数</th><th>最近</th></tr></thead><tbody>`
+      + toks.map(x=>`<tr><td class="sym">${x.sym}</td>
+        <td>${fmt(x.bought)}</td><td>${fmt(x.sold)}</td>
+        <td>${x.holding>0?fmt(x.holding):'<span class="faint">已清</span>'}</td>
+        <td class="${sign(x.pnl)}" style="font-weight:700">${x.pnl>=0?'+':'-'}${fmt(x.pnl)}</td>
+        <td class="${sign(x.roi)}">${pct(x.roi)}</td><td class="faint">${x.txns}</td><td class="faint" style="font-family:inherit">${x.when}</td></tr>`).join('')
+      + `</tbody></table>`;
+  } else {
+    const fil=genFills(t);
+    tbl=`<table class="dt"><thead><tr><th>时间</th><th>代币</th><th>方向</th><th>价格</th><th>金额</th></tr></thead><tbody>`
+      + fil.map(f=>`<tr><td class="faint" style="font-family:inherit">${f.when}</td><td class="sym">${f.a}</td>
+        <td class="${f.long?'green':'red'}">${f.long?'买入':'卖出'}</td><td>${pxf(f.a,f.price)}</td><td>${fmt(f.size)}</td></tr>`).join('')
+      + `</tbody></table>`;
+  }
+  return summary + tabs + `<div class="dt-wrap">${tbl}</div>`;
+}
+
+/* ========================= COPY CONFIG ========================= */
+function openCopy(id){
+  const t=allTraderById(id); state.activeTrader=t;
+  document.getElementById('cmTrader').innerHTML=`
+    <div style="display:flex;align-items:center;gap:11px">
+      <div class="t-avatar">${t.emoji}</div>
+      <div><div style="font-weight:700;font-size:15px">跟单 ${t.name}</div>
+      <div class="t-sub">${t.tag} · ${trendBadge(t.trend).replace(/<[^>]+>/g,'').trim()}</div></div>
+    </div>`;
+  document.getElementById('cmAvail').textContent=fmt(state.balance);
+  document.getElementById('cmAmount').value=Math.min(500,state.balance)||100;
+  document.getElementById('advBody').classList.remove('open');
+  document.getElementById('advArrow').textContent='▾';
+  document.getElementById('ratioSlider').value=100;
+  document.getElementById('tpSlider').value=0;
+  document.getElementById('slSlider').value=30;
+  syncAdv(); updateProjection(); openModal('copyModal');
+}
+function setAmount(frac){ document.getElementById('cmAmount').value=Math.floor(state.balance*frac); updateProjection(); }
+function toggleAdv(){ const b=document.getElementById('advBody'); b.classList.toggle('open');
+  document.getElementById('advArrow').textContent=b.classList.contains('open')?'▴':'▾'; }
+function syncAdv(){
+  const r=+document.getElementById('ratioSlider').value;
+  const tp=+document.getElementById('tpSlider').value;
+  const sl=+document.getElementById('slSlider').value;
+  document.getElementById('ratioVal').textContent=r+'%';
+  document.getElementById('tpVal').textContent=tp===0?'不限':'+'+tp+'%';
+  document.getElementById('slVal').textContent='-'+sl+'%';
+  updateProjection();
+}
+function updateProjection(){
+  const t=state.activeTrader; if(!t) return;
+  const amt=Math.max(0,+document.getElementById('cmAmount').value||0);
+  const ratio=(+document.getElementById('ratioSlider').value)/100;
+  // base expected monthly roi = trader's 30d return, scaled by ratio, insiders use a heuristic
+  let baseRoi = (t.r30!=null? t.r30 : 60) * ratio;
+  const profit = amt*baseRoi/100;
+  document.getElementById('projProfit').textContent=(profit>=0?'+':'-')+fmt(Math.round(profit));
+  document.getElementById('projProfit').className='v proj-big '+sign(profit);
+  document.getElementById('projRoi').textContent=pct(+baseRoi.toFixed(1));
+  document.getElementById('projRoi').className='v '+sign(baseRoi);
+  const opt=Math.round(profit*1.6), cons=Math.round(profit*0.4);
+  document.getElementById('projRange').textContent=`${cons>=0?'+':'-'}${fmt(cons)} ~ ${opt>=0?'+':'-'}${fmt(opt)}`;
+  document.getElementById('cmConfirmAmt').textContent=fmt(amt);
+  const btn=document.getElementById('cmConfirm');
+  btn.disabled = amt<=0 || amt>state.balance;
+  btn.firstChild.textContent = amt>state.balance? '余额不足 · 请先存入 ' : '存入 ';
+}
+function confirmCopy(){
+  const t=state.activeTrader;
+  const amt=Math.floor(+document.getElementById('cmAmount').value||0);
+  if(amt<=0||amt>state.balance) return;
+  const ratio=(+document.getElementById('ratioSlider').value)/100;
+  const sl=+document.getElementById('slSlider').value, tp=+document.getElementById('tpSlider').value;
+  state.balance-=amt; state.locked+=amt;
+  state.positions.push({
+    pid:'c'+Date.now(), traderId:t.id, name:t.name, emoji:t.emoji, tag:t.tag, cat:state.cat,
+    invested:amt, current:amt, ratio, sl, tp, trend:t.trend, r7:t.r7, startRoi:t.r30,
+    opened:new Date().toLocaleDateString('zh-CN')
+  });
+  state.tx.unshift({t:`开启跟单 ${t.name}`, amt:-amt, when:'刚刚'});
+  save(); closeModal('copyModal'); updateNav();
+  toast(`✅ 已开启跟单 ${t.name}，投入 ${fmt(amt)}`);
+  go('portfolio');
+}
+
+/* ========================= PORTFOLIO ========================= */
+function simulatePnl(p){
+  // deterministic pseudo pnl based on trader trend + time, for demo
+  const base = p.cat==='meme'? 1.4:1.0;
+  const factor = p.trend==='up'? 0.22*base : p.trend==='down'? -0.14*base : 0.05*base;
+  const noise = ((p.pid.charCodeAt(2)||5)%7-3)*0.01;
+  return p.invested*(factor+noise);
+}
+function renderPortfolio(){
+  // recompute current values
+  state.positions.forEach(p=>{ p.pnl=simulatePnl(p); p.current=p.invested+p.pnl; });
+  const invested=state.positions.reduce((s,p)=>s+p.invested,0);
+  const curVal=state.positions.reduce((s,p)=>s+p.current,0);
+  const totalPnl=curVal-invested;
+  const todayPnl=totalPnl*0.18;
+  const roi=invested?totalPnl/invested*100:0;
+  const sr=document.getElementById('portSummary');
+  sr.innerHTML=`
+    ${sumCard('总投入',fmt2(invested),'',' ')}
+    ${sumCard('当前价值',fmt2(curVal),sign(totalPnl),'')}
+    ${sumCard('总盈亏',(totalPnl>=0?'+':'-')+fmt2(Math.abs(totalPnl)).slice(1),sign(totalPnl),pct(+roi.toFixed(1)))}
+    ${sumCard('今日盈亏',(todayPnl>=0?'+':'-')+fmt2(Math.abs(todayPnl)).slice(1),sign(todayPnl),'')}
+    ${sumCard('活跃跟单',state.positions.length+'',' ','笔')}`;
+  // equity chart
+  const trendOverall = totalPnl>=0?'up':'down';
+  document.getElementById('equityChart').innerHTML=sparkSVG(spark(state.positions.length?trendOverall:'flat',28),trendOverall,900,120).replace('class="spark"','style="height:120px;width:100%"');
+  document.getElementById('equityDelta').textContent=pct(+roi.toFixed(1));
+  document.getElementById('equityDelta').className='badge '+(totalPnl>=0?'green':'red');
+
+  const ap=document.getElementById('activePositions');
+  ap.innerHTML = state.positions.length? state.positions.map(positionRow).join('')
+    : `<div class="card empty"><div class="big">📭</div>还没有进行中的跟单。<br><button class="btn btn-primary btn-sm" style="margin-top:14px" onclick="go('discover')">去发现页找交易员 →</button></div>`;
+  const cp=document.getElementById('closedPositions');
+  cp.innerHTML = state.closed.length? state.closed.map(closedRow).join('') : `<div class="faint" style="font-size:13px;padding:8px">暂无已结束的跟单。</div>`;
+}
+function sumCard(k,v,cls,sub){ return `<div class="card sumcard"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="sub ${cls}">${sub||''}</div></div>`; }
+
+function positionRow(p){
+  const pnlPct=p.invested?p.pnl/p.invested*100:0;
+  // trader recent performance note
+  let note, cls;
+  if(p.trend==='up'){ cls='up'; note=`该交易员近 7 天回报 ${pct(p.r7)}，表现持续<b>变好 ↑</b>`; }
+  else if(p.trend==='down'){ cls='down'; note=`⚠️ 该交易员近 7 天回报 ${pct(p.r7)}，表现<b>变差 ↓</b>，建议考虑止损`; }
+  else { cls='up'; note=`该交易员近期表现平稳 ${pct(p.r7)}`; }
+  return `<div class="card pos">
+    <div class="pos-trader">
+      <div class="t-avatar">${p.emoji}</div>
+      <div><div style="font-weight:700">${p.name}</div>
+      <div class="t-sub">${p.cat==='perp'?'永续':p.cat==='meme'?'MEME':'内幕'} · 跟单比例 ${Math.round(p.ratio*100)}% · ${p.opened}</div></div>
+    </div>
+    <div><div class="faint" style="font-size:11px">投入</div><div class="mono" style="font-weight:700">${fmt2(p.invested)}</div></div>
+    <div><div class="faint" style="font-size:11px">当前价值</div><div class="mono" style="font-weight:700">${fmt2(p.current)}</div></div>
+    <div class="pos-perf">
+      <div><span class="faint" style="font-size:11px">收益 </span><b class="mono ${sign(p.pnl)}">${p.pnl>=0?'+':'-'}${fmt2(Math.abs(p.pnl)).slice(1)} (${pct(+pnlPct.toFixed(1))})</b></div>
+      <div class="perfnote ${cls}">${note}</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <button class="btn btn-ghost btn-sm" onclick="addMore('${p.pid}')">加仓</button>
+      <button class="btn btn-danger btn-sm" onclick="stopCopy('${p.pid}')">停止跟单</button>
+    </div>
+  </div>`;
+}
+function closedRow(p){
+  const pnlPct=p.invested?p.pnl/p.invested*100:0;
+  return `<div class="card pos" style="opacity:.78">
+    <div class="pos-trader"><div class="t-avatar">${p.emoji}</div>
+      <div><div style="font-weight:700">${p.name}</div><div class="t-sub">已于 ${p.closedAt} 结束</div></div></div>
+    <div><div class="faint" style="font-size:11px">投入</div><div class="mono">${fmt2(p.invested)}</div></div>
+    <div><div class="faint" style="font-size:11px">返还</div><div class="mono">${fmt2(p.current)}</div></div>
+    <div><span class="faint" style="font-size:11px">最终收益 </span><b class="mono ${sign(p.pnl)}">${p.pnl>=0?'+':'-'}${fmt2(Math.abs(p.pnl)).slice(1)} (${pct(+pnlPct.toFixed(1))})</b></div>
+    <div><span class="badge">已结束</span></div>
+  </div>`;
+}
+function addMore(pid){
+  const p=state.positions.find(x=>x.pid===pid); if(!p) return;
+  const add=Math.min(200,state.balance);
+  if(add<=0){ toast('余额不足，请先存入资金'); return; }
+  state.balance-=add; state.locked+=add; p.invested+=add;
+  state.tx.unshift({t:`加仓 ${p.name}`,amt:-add,when:'刚刚'});
+  save(); updateNav(); renderPortfolio(); toast(`已为 ${p.name} 加仓 ${fmt(add)}`);
+}
+function stopCopy(pid){
+  const i=state.positions.findIndex(x=>x.pid===pid); if(i<0) return;
+  const p=state.positions[i]; p.pnl=simulatePnl(p); p.current=p.invested+p.pnl;
+  state.balance+=p.current; state.locked-=p.invested;
+  p.closedAt=new Date().toLocaleDateString('zh-CN');
+  state.closed.unshift(p); state.positions.splice(i,1);
+  state.tx.unshift({t:`停止跟单 ${p.name}（返还）`,amt:+Math.round(p.current),when:'刚刚'});
+  save(); updateNav(); renderPortfolio(); toast(`已停止跟单 ${p.name}，返还 ${fmt2(p.current)}`);
+}
+
+/* ========================= ACCOUNT / FUNDS ========================= */
+function renderAccount(){
+  document.getElementById('acctTotal').textContent=fmt2(state.balance+state.locked);
+  document.getElementById('acctAvail').textContent=fmt2(state.balance);
+  document.getElementById('acctLocked').textContent=fmt2(state.locked);
+  const tl=document.getElementById('txList');
+  tl.innerHTML=state.tx.map(x=>`<div class="txrow"><span>${x.t}<span class="faint" style="margin-left:8px;font-size:11px">${x.when}</span></span>
+    <b class="mono ${x.amt>=0?'green':'red'}">${x.amt>=0?'+':'-'}${fmt2(Math.abs(x.amt)).slice(1)}</b></div>`).join('');
+}
+let fundMode='deposit';
+function openDeposit(){ fundMode='deposit'; document.getElementById('fundTitle').textContent='存入资金';
+  document.getElementById('fundLabel').textContent='存入金额 (USDC)'; document.getElementById('depositInfo').classList.remove('hidden');
+  document.getElementById('fundConfirm').textContent='确认存入'; document.getElementById('fundAmount').value=1000; openModal('fundModal'); }
+function openWithdraw(){ fundMode='withdraw'; document.getElementById('fundTitle').textContent='提取资金';
+  document.getElementById('fundLabel').textContent='提取金额 (可用 '+fmt(state.balance)+')'; document.getElementById('depositInfo').classList.add('hidden');
+  document.getElementById('fundConfirm').textContent='确认提取'; document.getElementById('fundAmount').value=Math.min(500,state.balance); openModal('fundModal'); }
+function fundQuick(n){ document.getElementById('fundAmount').value=(+document.getElementById('fundAmount').value||0)+n; }
+function confirmFund(){
+  const amt=Math.floor(+document.getElementById('fundAmount').value||0);
+  if(amt<=0){ toast('请输入有效金额'); return; }
+  if(fundMode==='deposit'){ state.balance+=amt; state.tx.unshift({t:'存入资金',amt:+amt,when:'刚刚'}); toast(`已存入 ${fmt(amt)}`); }
+  else { if(amt>state.balance){ toast('超过可用余额'); return; } state.balance-=amt; state.tx.unshift({t:'提取资金',amt:-amt,when:'刚刚'}); toast(`已提取 ${fmt(amt)}`); }
+  save(); closeModal('fundModal'); updateNav(); renderAccount();
+}
+
+/* ========================= NOTIFICATIONS ========================= */
+const NOTIFS=[
+  {ic:'🔥',bg:'rgba(224,179,78,.15)',unread:true,when:'2 分钟前',txt:'<b>MacroSniper</b> 近 7 天回报 <b class="green">+12.6%</b>，连续 6 天上升，340 人新跟入——<span class="cyan">推荐跟单</span>'},
+  {ic:'🔔',bg:'rgba(91,217,201,.15)',unread:true,when:'18 分钟前',txt:'你跟单的 <b>HyperWhale</b> 开多 <b>ETH 10x</b>，已为你同步建仓 <b class="mono">$150</b>'},
+  {ic:'⚠️',bg:'rgba(226,94,94,.15)',unread:true,when:'1 小时前',txt:'你跟单的 <b>LeverageLord</b> 近 7 天回报 <b class="red">-14.8%</b>，表现下滑，<span class="red">建议检查止损</span>'},
+  {ic:'🔔',bg:'rgba(91,217,201,.15)',unread:true,when:'3 小时前',txt:'你跟单的 <b>SolSniper.sol</b> 卖出 <b>WIF</b>，已同步平仓，本笔 <b class="green">+$86</b>'},
+  {ic:'🕵️',bg:'rgba(224,179,78,.15)',unread:false,when:'5 小时前',txt:'内幕新钱包 <b>0xB3…F1</b> 刚从 Binance 提现 50 万 U，开多 <b>ETH</b>，318 人跟入'},
+  {ic:'🔔',bg:'rgba(91,217,201,.15)',unread:false,when:'昨天',txt:'你跟单的 <b>HyperWhale</b> 平仓 <b>BTC</b>，本笔 <b class="green">+$42</b>'},
+  {ic:'💰',bg:'rgba(27,224,122,.12)',unread:false,when:'3 天前',txt:'停止跟单 <b>SteadyEddie</b>，<b class="mono">$1,146</b> 已返还至可用余额'},
+];
+function renderNotifs(){
+  document.getElementById('notifList').innerHTML=NOTIFS.map(n=>`
+    <div class="notif-item ${n.unread?'unread':''}">
+      <div class="notif-ic" style="background:${n.bg}">${n.ic}</div>
+      <div><div class="notif-txt">${n.txt}</div><div class="notif-when">${n.when}</div></div>
+    </div>`).join('');
+  const un=NOTIFS.filter(n=>n.unread).length;
+  const b=document.getElementById('notifBadge'); b.textContent=un; b.style.display=un?'grid':'none';
+}
+function toggleNotif(e){ e.stopPropagation(); document.getElementById('notifPanel').classList.toggle('open'); }
+function closeNotif(){ document.getElementById('notifPanel').classList.remove('open'); }
+function markAllRead(){ NOTIFS.forEach(n=>n.unread=false); renderNotifs(); }
+function toggleSw(el){ el.classList.toggle('on'); }
+function toggleDest(el){ el.classList.toggle('on'); }
+document.addEventListener('click',e=>{ if(!e.target.closest('#notifPanel')&&!e.target.closest('.bell')) closeNotif(); });
+
+/* ========================= UI UTILS ========================= */
+function updateNav(){ document.getElementById('navBalance').textContent=fmt(state.balance); }
+function openModal(id){ document.getElementById(id).classList.add('open'); }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+let toastT;
+function toast(msg){ const el=document.getElementById('toast'); el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove('show'),2600); }
+document.querySelectorAll('.modal-backdrop').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('open'); }));
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.querySelectorAll('.modal-backdrop.open').forEach(m=>m.classList.remove('open')); });
+
+/* ========================= INIT ========================= */
+if(!load()){ seedDemo(); save(); } updateNav();
+renderTraders(); renderNotifs();
+</script>
+</body>
+</html>
