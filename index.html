@@ -139,6 +139,11 @@ select.sel{background:var(--elev);border:.5px solid var(--card-border);color:var
 .perfnote{font-size:11px;padding:4px 8px;border-radius:7px;font-weight:600;line-height:1.3}
 .perfnote.up{background:var(--green-soft);color:var(--green)}
 .perfnote.down{background:var(--red-soft);color:var(--red)}
+.cd-toggle{width:100%;padding:9px;font-size:12px;font-weight:600;color:var(--dim);border-top:.5px solid var(--card-border);background:var(--elev);display:flex;align-items:center;justify-content:center;gap:6px}
+.cd-toggle:hover{color:var(--text)}
+.copy-detail{padding:14px 16px;border-top:.5px solid var(--card-border);background:rgba(27,224,122,.02)}
+.cd-sec{font-size:11px;color:var(--faint);font-weight:700;letter-spacing:.3px;margin:4px 0 8px;display:flex;align-items:center;gap:7px}
+.cd-sec:not(:first-child){margin-top:18px}
 
 /* ---- account ---- */
 .acct-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;margin-top:4px}
@@ -1172,22 +1177,26 @@ function positionRow(p){
   if(p.trend==='up'){ cls='up'; note=`该交易员近 7 天回报 ${pct(p.r7)}，表现持续<b>变好 ↑</b>`; }
   else if(p.trend==='down'){ cls='down'; note=`⚠️ 该交易员近 7 天回报 ${pct(p.r7)}，表现<b>变差 ↓</b>，建议考虑止损`; }
   else { cls='up'; note=`该交易员近期表现平稳 ${pct(p.r7)}`; }
-  return `<div class="card pos">
-    <div class="pos-trader">
-      <div class="t-avatar">${p.emoji}</div>
-      <div><div style="font-weight:700">${p.name}</div>
-      <div class="t-sub">${p.cat==='perp'?'永续':p.cat==='meme'?'MEME':'内幕'} · 跟单比例 ${Math.round(p.ratio*100)}% · ${p.opened}</div></div>
+  return `<div class="card" style="overflow:hidden">
+    <div class="pos">
+      <div class="pos-trader">
+        <div class="t-avatar" style="cursor:pointer" onclick="openDetail('${p.traderId}')">${p.emoji}</div>
+        <div><div style="font-weight:700;cursor:pointer" onclick="openDetail('${p.traderId}')">${p.name}</div>
+        <div class="t-sub">${p.cat==='perp'?'永续':p.cat==='meme'?'MEME':'内幕'} · 跟单比例 ${Math.round(p.ratio*100)}% · ${p.opened}</div></div>
+      </div>
+      <div><div class="faint" style="font-size:11px">投入</div><div class="mono" style="font-weight:700">${fmt2(p.invested)}</div></div>
+      <div><div class="faint" style="font-size:11px">当前价值</div><div class="mono" style="font-weight:700">${fmt2(p.current)}</div></div>
+      <div class="pos-perf">
+        <div><span class="faint" style="font-size:11px">收益 </span><b class="mono ${sign(p.pnl)}">${p.pnl>=0?'+':'-'}${fmt2(Math.abs(p.pnl)).slice(1)} (${pct(+pnlPct.toFixed(1))})</b></div>
+        <div class="perfnote ${cls}">${note}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn btn-ghost btn-sm" onclick="addMore('${p.pid}')">加仓</button>
+        <button class="btn btn-danger btn-sm" onclick="stopCopy('${p.pid}')">停止跟单</button>
+      </div>
     </div>
-    <div><div class="faint" style="font-size:11px">投入</div><div class="mono" style="font-weight:700">${fmt2(p.invested)}</div></div>
-    <div><div class="faint" style="font-size:11px">当前价值</div><div class="mono" style="font-weight:700">${fmt2(p.current)}</div></div>
-    <div class="pos-perf">
-      <div><span class="faint" style="font-size:11px">收益 </span><b class="mono ${sign(p.pnl)}">${p.pnl>=0?'+':'-'}${fmt2(Math.abs(p.pnl)).slice(1)} (${pct(+pnlPct.toFixed(1))})</b></div>
-      <div class="perfnote ${cls}">${note}</div>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:6px">
-      <button class="btn btn-ghost btn-sm" onclick="addMore('${p.pid}')">加仓</button>
-      <button class="btn btn-danger btn-sm" onclick="stopCopy('${p.pid}')">停止跟单</button>
-    </div>
+    <button class="cd-toggle" onclick="toggleCopyDetail('${p.pid}')">查看跟单明细 · 当前仓位 / 成交记录 <span id="cdarrow-${p.pid}">▾</span></button>
+    <div class="copy-detail hidden" id="cd-${p.pid}"></div>
   </div>`;
 }
 function closedRow(p){
@@ -1200,6 +1209,51 @@ function closedRow(p){
     <div><span class="faint" style="font-size:11px">最终收益 </span><b class="mono ${sign(p.pnl)}">${p.pnl>=0?'+':'-'}${fmt2(Math.abs(p.pnl)).slice(1)} (${pct(+pnlPct.toFixed(1))})</b></div>
     <div><span class="badge">已结束</span></div>
   </div>`;
+}
+function toggleCopyDetail(pid){
+  const el=document.getElementById('cd-'+pid); const arrow=document.getElementById('cdarrow-'+pid);
+  const show=el.classList.contains('hidden');
+  if(show){ el.innerHTML=renderCopyDetail(pid); el.classList.remove('hidden'); arrow.textContent='▴'; }
+  else { el.classList.add('hidden'); arrow.textContent='▾'; }
+}
+function renderCopyDetail(pid){
+  const p=state.positions.find(x=>x.pid===pid); if(!p) return '';
+  const t=allTraderById(p.traderId); if(!t) return '<div class="faint">暂无明细</div>';
+  const isMeme = p.cat==='meme' || (t.kind==='meme');
+  const myCap=p.current; // 当前跟单资金
+  if(!isMeme){
+    const pos=genPositions(t); const tot=pos.reduce((s,x)=>s+x.sizeUsd,0)||1;
+    const fills=genFills(t).slice(0,6); const maxF=Math.max(...fills.map(f=>f.size))||1;
+    const posTbl = pos.length? `<div class="dt-wrap"><table class="dt" style="min-width:480px"><thead><tr>
+        <th>币种</th><th>方向</th><th>杠杆</th><th>我的仓位</th><th>开仓价</th><th>标记价</th><th>我的浮动盈亏</th></tr></thead><tbody>`
+      + pos.map(x=>{ const w=x.sizeUsd/tot; const myMargin=myCap*w; const myPnl=myMargin*x.uPct/100;
+        return `<tr><td class="sym">${x.a}</td><td class="${x.long?'green':'red'}">${x.long?'多':'空'}</td><td>${x.lev}x</td>
+          <td>${fmt(myMargin)}</td><td>${pxf(x.a,x.entry)}</td><td>${pxf(x.a,x.mark)}</td>
+          <td class="${sign(myPnl)}" style="font-weight:700">${myPnl>=0?'+':'-'}${fmt(Math.abs(myPnl))} <span style="font-size:10px;font-weight:500">(${pct(x.uPct)})</span></td></tr>`;}).join('')
+      + `</tbody></table></div>` : emptyTbl('该交易员当前无持仓，你的跟单也暂无仓位');
+    const fillTbl = `<div class="dt-wrap"><table class="dt" style="min-width:440px"><thead><tr>
+        <th>时间</th><th>币种</th><th>跟单动作</th><th>我的金额</th><th>状态</th></tr></thead><tbody>`
+      + fills.map(f=>{ const myAmt=Math.round(myCap*(f.size/maxF)*0.35);
+        return `<tr><td class="faint" style="font-family:inherit">${f.when}</td><td class="sym">${f.a}</td>
+          <td class="${f.long?'green':'red'}">${f.open?'开':'平'}${f.long?'多':'空'}</td><td>${fmt(myAmt)}</td>
+          <td class="green" style="font-family:inherit;font-size:11px">✓ 已同步</td></tr>`;}).join('')
+      + `</tbody></table></div>`;
+    return `<div class="cd-sec">📊 当前仓位（跟随 ${t.name}，按你的资金等比）</div>${posTbl}
+            <div class="cd-sec">🔄 最近跟单成交</div>${fillTbl}`;
+  } else {
+    const toks=genMemeTokens(t); const totB=toks.reduce((s,x)=>s+x.bought,0)||1;
+    const holdTbl = `<div class="dt-wrap"><table class="dt" style="min-width:480px"><thead><tr>
+        <th>代币</th><th>我买入</th><th>当前价值</th><th>我的盈亏</th><th>回报率</th><th>状态</th></tr></thead><tbody>`
+      + toks.slice(0,8).map(x=>{ const myCost=myCap*(x.bought/totB); const myVal=myCost*(1+x.roi/100); const myPnl=myVal-myCost;
+        const held = x.holding>0;
+        return `<tr><td class="sym">${x.sym}</td><td>${fmt(myCost)}</td>
+          <td>${held?fmt(myVal):'<span class="faint">已清</span>'}</td>
+          <td class="${sign(myPnl)}" style="font-weight:700">${myPnl>=0?'+':'-'}${fmt(Math.abs(myPnl))}</td>
+          <td class="${sign(x.roi)}">${pct(x.roi)}</td>
+          <td style="font-family:inherit;font-size:11px">${held?'<span class="green">持有中</span>':'<span class="faint">已清仓</span>'}</td></tr>`;}).join('')
+      + `</tbody></table></div>`;
+    return `<div class="cd-sec">💰 我的持仓（跟随 ${t.name} 买入的币，按你的资金等比）</div>${holdTbl}`;
+  }
 }
 function addMore(pid){
   const p=state.positions.find(x=>x.pid===pid); if(!p) return;
