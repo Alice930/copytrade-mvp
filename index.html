@@ -762,10 +762,13 @@ function genMemeTokens(t){
   return names.map((sym,i)=>{
     const win=rnd()<(t.win?t.win/100:0.6);
     const bought=Math.round(300+rnd()*12000);
-    const soldRatio=rnd(); const sold=Math.round(bought*soldRatio*(win?1.4+rnd()*4:0.3+rnd()*0.6));
-    const holding=Math.round(bought*(1-soldRatio)*(win?1.6+rnd()*3:0.4+rnd()*0.5));
-    const pnl=sold+holding-bought; const roi=+(pnl/bought*100).toFixed(0);
-    return {sym,bought,sold,holding,pnl,roi,txns:Math.floor(2+rnd()*40),when:times[i%times.length]};
+    const roi=Math.round(win? (20+rnd()*600) : -(10+rnd()*70));
+    const pnl=Math.round(bought*roi/100);
+    const fullySold=rnd()<0.45;           // 已全部卖出 = 利润已实现
+    const totalValue=bought+pnl;          // 当前这笔的总价值（已卖+仍持有）
+    const sold=fullySold? totalValue : Math.round(totalValue*(0.2+rnd()*0.5)); // 已套现部分
+    const holding=fullySold? 0 : Math.max(0, totalValue-sold);                 // 仍持有价值
+    return {sym,bought,sold,holding,pnl,roi,fullySold,txns:Math.floor(2+rnd()*40),when:times[i%times.length]};
   }).sort((a,b)=>b.pnl-a.pnl);
 }
 function trendBadge(t){
@@ -1222,8 +1225,8 @@ function renderCopyDetail(pid){
   const isMeme = p.cat==='meme' || (t.kind==='meme');
   const myCap=p.current; // 当前跟单资金
   if(!isMeme){
+    // 当前持仓
     const pos=genPositions(t); const tot=pos.reduce((s,x)=>s+x.sizeUsd,0)||1;
-    const fills=genFills(t).slice(0,6); const maxF=Math.max(...fills.map(f=>f.size))||1;
     const posTbl = pos.length? `<div class="dt-wrap"><table class="dt" style="min-width:480px"><thead><tr>
         <th>币种</th><th>方向</th><th>杠杆</th><th>我的仓位</th><th>开仓价</th><th>标记价</th><th>我的浮动盈亏</th></tr></thead><tbody>`
       + pos.map(x=>{ const w=x.sizeUsd/tot; const myMargin=myCap*w; const myPnl=myMargin*x.uPct/100;
@@ -1231,28 +1234,40 @@ function renderCopyDetail(pid){
           <td>${fmt(myMargin)}</td><td>${pxf(x.a,x.entry)}</td><td>${pxf(x.a,x.mark)}</td>
           <td class="${sign(myPnl)}" style="font-weight:700">${myPnl>=0?'+':'-'}${fmt(Math.abs(myPnl))} <span style="font-size:10px;font-weight:500">(${pct(x.uPct)})</span></td></tr>`;}).join('')
       + `</tbody></table></div>` : emptyTbl('该交易员当前无持仓，你的跟单也暂无仓位');
-    const fillTbl = `<div class="dt-wrap"><table class="dt" style="min-width:440px"><thead><tr>
-        <th>时间</th><th>币种</th><th>跟单动作</th><th>我的金额</th><th>状态</th></tr></thead><tbody>`
-      + fills.map(f=>{ const myAmt=Math.round(myCap*(f.size/maxF)*0.35);
-        return `<tr><td class="faint" style="font-family:inherit">${f.when}</td><td class="sym">${f.a}</td>
-          <td class="${f.long?'green':'red'}">${f.open?'开':'平'}${f.long?'多':'空'}</td><td>${fmt(myAmt)}</td>
-          <td class="green" style="font-family:inherit;font-size:11px">✓ 已同步</td></tr>`;}).join('')
+    // 已平仓（已实现利润）
+    const cls=genClosedPerp(t); const maxC=Math.max(...cls.map(c=>c.size))||1;
+    const myClosed=cls.map(c=>{ const mySize=myCap*(c.size/maxC)*0.5; return {...c, mySize, myPnl:mySize*c.roi/100}; });
+    const realizedSum=myClosed.reduce((s,c)=>s+c.myPnl,0);
+    const clsTbl = `<div class="dt-wrap"><table class="dt" style="min-width:520px"><thead><tr>
+        <th>币种</th><th>方向</th><th>杠杆</th><th>开仓价</th><th>平仓价</th><th>我的仓位</th><th>我的平仓利润</th><th>回报率</th><th>时间</th></tr></thead><tbody>`
+      + myClosed.map(c=>`<tr><td class="sym">${c.a}</td><td class="${c.long?'green':'red'}">${c.long?'多':'空'}</td><td>${c.lev}x</td>
+          <td>${pxf(c.a,c.entry)}</td><td>${pxf(c.a,c.exit)}</td><td>${fmt(c.mySize)}</td>
+          <td class="${sign(c.myPnl)}" style="font-weight:700">${c.myPnl>=0?'+':'-'}${fmt(Math.abs(c.myPnl))}</td>
+          <td class="${sign(c.roi)}">${pct(c.roi)}</td><td class="faint" style="font-family:inherit">${c.when}</td></tr>`).join('')
       + `</tbody></table></div>`;
     return `<div class="cd-sec">📊 当前仓位（跟随 ${t.name}，按你的资金等比）</div>${posTbl}
-            <div class="cd-sec">🔄 最近跟单成交</div>${fillTbl}`;
+            <div class="cd-sec">✅ 已平仓 · 已实现利润 <span class="mono ${sign(realizedSum)}" style="font-weight:700;margin-left:4px">${realizedSum>=0?'+':'-'}${fmt(Math.abs(realizedSum))}</span></div>${clsTbl}`;
   } else {
     const toks=genMemeTokens(t); const totB=toks.reduce((s,x)=>s+x.bought,0)||1;
-    const holdTbl = `<div class="dt-wrap"><table class="dt" style="min-width:480px"><thead><tr>
-        <th>代币</th><th>我买入</th><th>当前价值</th><th>我的盈亏</th><th>回报率</th><th>状态</th></tr></thead><tbody>`
-      + toks.slice(0,8).map(x=>{ const myCost=myCap*(x.bought/totB); const myVal=myCost*(1+x.roi/100); const myPnl=myVal-myCost;
-        const held = x.holding>0;
-        return `<tr><td class="sym">${x.sym}</td><td>${fmt(myCost)}</td>
-          <td>${held?fmt(myVal):'<span class="faint">已清</span>'}</td>
-          <td class="${sign(myPnl)}" style="font-weight:700">${myPnl>=0?'+':'-'}${fmt(Math.abs(myPnl))}</td>
-          <td class="${sign(x.roi)}">${pct(x.roi)}</td>
-          <td style="font-family:inherit;font-size:11px">${held?'<span class="green">持有中</span>':'<span class="faint">已清仓</span>'}</td></tr>`;}).join('')
-      + `</tbody></table></div>`;
-    return `<div class="cd-sec">💰 我的持仓（跟随 ${t.name} 买入的币，按你的资金等比）</div>${holdTbl}`;
+    const scaled=toks.map(x=>{ const myCost=myCap*(x.bought/totB); const myPnl=myCost*x.roi/100; const myVal=myCost+myPnl; return {...x,myCost,myPnl,myVal}; });
+    const held=scaled.filter(x=>!x.fullySold);
+    const sold=scaled.filter(x=>x.fullySold);
+    const heldSum=held.reduce((s,x)=>s+x.myPnl,0);
+    const soldSum=sold.reduce((s,x)=>s+x.myPnl,0);
+    const heldTbl = held.length? `<div class="dt-wrap"><table class="dt" style="min-width:480px"><thead><tr>
+        <th>代币</th><th>我买入</th><th>当前价值</th><th>浮动盈亏</th><th>回报率</th></tr></thead><tbody>`
+      + held.map(x=>`<tr><td class="sym">${x.sym}</td><td>${fmt(x.myCost)}</td><td>${fmt(x.myVal)}</td>
+          <td class="${sign(x.myPnl)}" style="font-weight:700">${x.myPnl>=0?'+':'-'}${fmt(Math.abs(x.myPnl))}</td>
+          <td class="${sign(x.roi)}">${pct(x.roi)}</td></tr>`).join('')
+      + `</tbody></table></div>` : emptyTbl('当前没有持有中的代币');
+    const soldTbl = sold.length? `<div class="dt-wrap"><table class="dt" style="min-width:480px"><thead><tr>
+        <th>代币</th><th>我买入</th><th>卖出所得</th><th>已实现利润</th><th>回报率</th><th>最近</th></tr></thead><tbody>`
+      + sold.map(x=>`<tr><td class="sym">${x.sym}</td><td>${fmt(x.myCost)}</td><td>${fmt(x.myCost+x.myPnl)}</td>
+          <td class="${sign(x.myPnl)}" style="font-weight:700">${x.myPnl>=0?'+':'-'}${fmt(Math.abs(x.myPnl))}</td>
+          <td class="${sign(x.roi)}">${pct(x.roi)}</td><td class="faint" style="font-family:inherit">${x.when}</td></tr>`).join('')
+      + `</tbody></table></div>` : emptyTbl('暂无已清仓的代币');
+    return `<div class="cd-sec">💰 当前持有（跟随 ${t.name}，按你的资金等比） <span class="mono ${sign(heldSum)}" style="font-weight:700;margin-left:4px">${heldSum>=0?'+':'-'}${fmt(Math.abs(heldSum))}</span></div>${heldTbl}
+            <div class="cd-sec">✅ 已清仓 · 已实现利润 <span class="mono ${sign(soldSum)}" style="font-weight:700;margin-left:4px">${soldSum>=0?'+':'-'}${fmt(Math.abs(soldSum))}</span></div>${soldTbl}`;
   }
 }
 function addMore(pid){
